@@ -4222,15 +4222,34 @@ function gsRoute(tab){
   return{id:(/daily/.test(n)?"day":"outFileAgent")+bln,name};
 }
 document.body.classList.add("gs-on");
-const gsSeen={};let gsBusy=false;
+const gsSeen={};let gsBusy=false,gsLast=null;
+/* Sidik jari isi spreadsheet: cukup baca daftar CRC di dalam file xlsx, tanpa membongkar/membaca datanya.
+   Folder docProps (berisi waktu export) sengaja diabaikan. */
+function gsSig(u8){
+  const v=new DataView(u8.buffer,u8.byteOffset,u8.byteLength),td=new TextDecoder();
+  let e=u8.length-22;while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--;
+  if(e<0)return null;
+  let p=v.getUint32(e+16,true);const out=[];
+  for(let i=v.getUint16(e+10,true);i>0;i--){
+    if(v.getUint32(p,true)!==0x02014b50)return null;
+    const n=v.getUint16(p+28,true),name=td.decode(u8.subarray(p+46,p+46+n));
+    if(name.startsWith("xl/"))out.push(name+":"+v.getUint32(p+16,true));
+    p+=46+n+v.getUint16(p+30,true)+v.getUint16(p+32,true);
+  }
+  return out.length?out.sort().join("|"):null;
+}
 const gsBadge=document.createElement("div");
 gsBadge.setAttribute("role","status");
 gsBadge.style.cssText="position:fixed;left:12px;bottom:12px;z-index:9999;padding:6px 12px;border-radius:999px;background:#fff;color:#14291D;border:1px solid #cfe0d5;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.12)";
 document.body.appendChild(gsBadge);
 const gsStatus=(t,err)=>{gsBadge.textContent=t;gsBadge.style.color=err?"#b42318":"#14291D";};
 function gsHash(wb){
-  let h=2166136261;const s=JSON.stringify(wb.SheetNames.map(n=>[n,wb.Sheets[n]]));
-  for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);
+  let h=2166136261;
+  const add=t=>{for(let i=0;i<t.length;i++)h=Math.imul(h^t.charCodeAt(i),16777619);};
+  for(const n of wb.SheetNames){
+    add("#"+n);const ws=wb.Sheets[n];
+    for(const k in ws){if(k[0]==="!")continue;const c=ws[k];if(c.v!==undefined&&c.v!=="")add(k+"="+c.v+"~"+(c.z||"")+";");}
+  }
   return h>>>0;
 }
 function gsSplit(wb,skipped){
@@ -4252,56 +4271,90 @@ function gsDaily(m,wb){
   }
   throw new Error("Format Daily tidak dikenali");
 }
-function gsFeed(id,wb){
-  if(id.startsWith("day"))return gsDaily(+id.slice(3),wb);
-  const buf=XLSX.write(wb,{type:"array",bookType:"xlsx"});
+function gsFeed(id,buf){
+  if(id.startsWith("day"))return gsDaily(+id.slice(3),XLSX.read(buf,{type:"array",cellNF:true}));
   const dt=new DataTransfer();dt.items.add(new File([buf],"Google Sheet - "+SLOTS[id]+".xlsx"));
   const inp=$(id);inp.files=dt.files;
   restoring=true;try{inp.dispatchEvent(new Event("change",{bubbles:true}));}finally{restoring=false;}
 }
 // URL Web App dari Apps Script (berakhiran /exec)
 const GS_APP="https://script.google.com/macros/s/AKfycby2fLY5uwOeLJkZ-Ai_oCTKvtLPLbyPj5ddbk8w4EXVHX92mD-JRmIsNuDJyk_qkSU/exec";
-async function gsDirect(){
-    const r=await fetch("https://docs.google.com/spreadsheets/d/"+gsId(gsLink)+"/export?format=xlsx&t="+Date.now(),{cache:"no-store"});
-    if(!r.ok)throw new Error("HTTP "+r.status);
-    const buf=new Uint8Array(await r.arrayBuffer());
-    if(buf[0]!==0x50||buf[1]!==0x4B)throw new Error("Spreadsheet belum dibagikan ke 'Siapa saja yang memiliki link'");
-    return buf;
-}
+/* Cadangan kalau browser menolak memuat Apps Script dari worker: halaman hanya mengunduh, tidak memproses. */
 function gsViaScript(){
   return new Promise((res,rej)=>{
     const cb="gsCb"+Date.now(),sc=document.createElement("script");
     const done=()=>{clearTimeout(t);sc.remove();delete window[cb];};
     const t=setTimeout(()=>{done();rej(new Error("Apps Script tidak merespons"));},90000);
-    window[cb]=d=>{done();if(d.error)return rej(new Error(d.error));try{res(Uint8Array.from(atob(d.data),c=>c.charCodeAt(0)));}catch(e){rej(e);}};
+    window[cb]=d=>{done();d.error?rej(new Error(d.error)):res(d.data);};
     sc.onerror=()=>{done();rej(new Error("Apps Script tidak bisa diakses, cek akses 'Anyone'"));};
     sc.src=GS_APP+"?callback="+cb+"&id="+gsId(gsLink);
     document.head.appendChild(sc);
   });
 }
+/* Semua pekerjaan berat (unduh, bongkar Excel, bandingkan) jalan di Web Worker. */
+function gsWorkerMain(){
+  onmessage=e=>{
+    const {url,lib,seen,last}=e.data;let {b64}=e.data;
+    try{
+      if(!self.XLSX)importScripts(lib);
+      if(!b64){
+        let d;self.gsCb=x=>{d=x;};
+        try{importScripts(url);}catch(x){return postMessage({blocked:true});}
+        if(!d)return postMessage({blocked:true});
+        if(d.error)return postMessage({error:d.error});
+        b64=d.data;
+      }
+      const bin=atob(b64),u=new Uint8Array(bin.length);
+      for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+      const sig=gsSig(u);
+      if(sig&&sig===last)return postMessage({same:true});
+      const skipped=[],books=gsSplit(XLSX.read(u,{type:"array",cellNF:true}),skipped),changed=[];
+      for(const id in books){
+        const hash=gsHash(books[id]);
+        if(seen[id]!==hash)changed.push({id,hash,buf:XLSX.write(books[id],{type:"array",bookType:"xlsx"})});
+      }
+      postMessage({sig,skipped,changed,total:Object.keys(books).length},changed.map(c=>c.buf));
+    }catch(x){postMessage({error:x.message});}
+  };
+}
+let gsW=null,gsNoImport=false;
+async function gsCheck(){
+  const b64=gsNoImport?await gsViaScript():null;
+  if(!gsW){
+    const code=["const GS_BULAN="+JSON.stringify(GS_BULAN),gsRoute,gsSplit,gsSig,gsHash,"("+gsWorkerMain+")()"].join(";\n");
+    gsW=new Worker(URL.createObjectURL(new Blob([code],{type:"text/javascript"})));
+  }
+  const d=await new Promise((res,rej)=>{
+    const stop=m=>{clearTimeout(t);gsW.terminate();gsW=null;rej(new Error(m));};
+    const t=setTimeout(()=>stop("Apps Script tidak merespons"),90000);
+    gsW.onerror=()=>stop("Proses latar belakang gagal");
+    gsW.onmessage=e=>{clearTimeout(t);e.data.error?rej(new Error(e.data.error)):res(e.data);};
+    gsW.postMessage({b64,lib:document.querySelector('script[src*="xlsx.full"]').src,seen:gsSeen,last:gsLast&&gsLast.sig,
+      url:GS_APP+"?callback=gsCb&id="+gsId(gsLink)+"&t="+Date.now()});
+  });
+  if(d.blocked){gsNoImport=true;return gsCheck();}
+  return d;
+}
 async function gsSync(){
   if(gsBusy||document.hidden)return;
   gsBusy=true;
   try{
-    const buf=GS_APP?await gsViaScript():await gsDirect();
-    const skipped=[];
-    const books=gsSplit(XLSX.read(buf,{type:"array",cellNF:true}),skipped);
-    const ids=Object.keys(books);
-    const lewat=skipped.length?" · belum dikenali: "+skipped.join(", "):"";
-    if(!ids.length){gsStatus("Spreadsheet kebaca, tapi belum ada data berlabel"+lewat,true);return;}
+    const d=await gsCheck();
+    const jam=new Date().toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"});
+    if(d.same){gsStatus("Sinkron "+jam+gsLast.lewat);return;}
+    const lewat=d.skipped.length?" · belum dikenali: "+d.skipped.join(", "):"";
+    if(!d.total){gsStatus("Spreadsheet kebaca, tapi belum ada data berlabel"+lewat,true);return;}
     let changed=0,fail=[];
-    for(const id of ids){
-      const h=gsHash(books[id]);if(gsSeen[id]===h)continue;
-      try{gsFeed(id,books[id]);gsSeen[id]=h;changed++;}catch(e){console.error(id,e);fail.push(SLOTS[id]||id);}
+    for(const {id,hash,buf} of d.changed){
+      try{gsFeed(id,buf);gsSeen[id]=hash;changed++;}catch(e){console.error(id,e);fail.push(SLOTS[id]||id);}
       await tick();
     }
-    const jam=new Date().toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"});
     if(fail.length)gsStatus("Gagal membaca: "+fail.join(", "),true);
-    else gsStatus("Sinkron "+jam+(changed?" · data diperbarui":"")+lewat);
+    else{gsLast={sig:d.sig,lewat};gsStatus("Sinkron "+jam+(changed?" · data diperbarui":"")+lewat);}
   }catch(e){console.error(e);gsStatus("Gagal sinkron: "+e.message,true);}
   finally{gsBusy=false;}
 }
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)gsSync();});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&!/nosync/.test(location.search))gsSync();});
 $("gsCopy").onclick=async()=>{
   const v=$("gsInput").value.trim()||gsLink;
   let ok=false;
@@ -4318,11 +4371,11 @@ $("gsInput").onchange=()=>{
   const v=$("gsInput").value.trim();
   if(!gsId(v)){$("gsMsg").textContent="Link belum benar. Tempel link yang ada /spreadsheets/d/ di dalamnya.";return;}
   gsLink=v;try{localStorage.setItem(GS_KEY,v);}catch(e){}
-  for(const k in gsSeen)delete gsSeen[k];
+  for(const k in gsSeen)delete gsSeen[k];gsLast=null;
   $("gsMsg").textContent="Link disimpan. Mengambil data…";
   schedulePublish();gsSync().then(()=>{$("gsMsg").textContent=gsBadge.textContent;});
 };
-restore().finally(()=>{$("gsInput").value=gsLink;$("gsInput").readOnly=(mode!=="admin");gsSync();setInterval(gsSync,GS_EVERY);});
+restore().finally(()=>{$("gsInput").value=gsLink;$("gsInput").readOnly=(mode!=="admin");if(/nosync/.test(location.search))return gsStatus("Auto refresh dimatikan (mode tes)");gsSync();setInterval(gsSync,GS_EVERY);});
 
 /* ---- simpan ke GitHub (khusus admin) ---- */
 function bytesToB64(u8){let s="";const C=0x8000;for(let i=0;i<u8.length;i+=C)s+=String.fromCharCode.apply(null,u8.subarray(i,i+C));return btoa(s);}
