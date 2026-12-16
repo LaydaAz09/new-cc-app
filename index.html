@@ -1681,8 +1681,10 @@ function digMonthSheets(wb){
 }
 function digIsMonthlyRekap(wb){
   return digMonthSheets(wb).some(s => {
-    const rows = digSheetRows(wb.Sheets[s.name]);
-    return rows.slice(0, 40).some(r => r && typeof r[1] === "string" && r[1].trim().toUpperCase() === "JENIS PENGADUAN");
+    const ws = wb.Sheets[s.name]; if(!ws || !ws["!ref"]) return false;
+    const rows = digSheetRows(ws);
+    if(rows.slice(0, 40).some(r => r && typeof r[1] === "string" && r[1].trim().toUpperCase() === "JENIS PENGADUAN")) return true;
+    try{ return digParseBlocks(rows).recs.length > 0; }catch(e){ return false; }
   });
 }
 function parseDigRekap(wb, fname){
@@ -1704,6 +1706,7 @@ function parseDigRekap(wb, fname){
   if(!sheets.length) throw new Error("Sheet bulanan (Januari, Februari, dst.) tidak ditemukan.");
   let yr = null; const byMonth = {};
   sheets.forEach(sh => {
+    if(!wb.Sheets[sh.name] || !wb.Sheets[sh.name]["!ref"]) return;
     const {recs, year} = digParseBlocks(digSheetRows(wb.Sheets[sh.name]));
     if(year && !yr) yr = year;
     if(recs.length) byMonth[sh.month] = (byMonth[sh.month] || []).concat(recs);
@@ -3398,15 +3401,23 @@ function klsRenderTab(){
 function klsBacaSheet(){
   $("klsMsg").innerHTML = "";
   const aoa = XLSX.utils.sheet_to_json(klsWbIn.Sheets[$("klsSheet").value], {header:1, defval:"", raw:false});
-  const head = (aoa[0]||[]).map(x => String(x??"").replace(/^\uFEFF/,"").trim().toLowerCase());
-  const idx = ["channel","category","kategori permasalahan","deskripsi"].map(k => head.indexOf(k));
+  const norm = x => String(x??"").replace(/^\uFEFF/,"").replace(/\u00a0/g," ").replace(/\s+/g," ").trim().toLowerCase();
+  const findIdx = head => {
+    const kp = head.findIndex(x => x.includes("permasalahan") || x.includes("problem"));
+    const ch = head.findIndex(x => x.includes("channel"));
+    const ct = head.findIndex((x,i) => i !== kp && (x === "category" || x === "case category" || x === "kategori" || x === "kategori case"));
+    const ds = head.findIndex(x => x.includes("deskripsi") || x.includes("description"));
+    return [ch, ct, kp, ds];
+  };
+  let hRow = 0, head = (aoa[0]||[]).map(norm), idx = findIdx(head);
+  for(let i = 1; i < Math.min(aoa.length, 15) && idx.some(v => v < 0); i++){ head = (aoa[i]||[]).map(norm); idx = findIdx(head); hRow = i; }
   if(idx.some(i => i < 0)){
     $("klsMsg").innerHTML = '<div class="msg-err">Kolom wajib tidak lengkap. Pastikan terdapat kolom: Channel, Category, Kategori Permasalahan, dan Deskripsi.</div>';
     $("klsHasil").hidden = true; $("klsWelcome").hidden = true; $("klsDl").disabled = true;
     return;
   }
   const [iCh, iCat, iKp, iDesk] = idx, out = [];
-  for(const r of aoa.slice(1)){
+  for(const r of aoa.slice(hRow + 1)){
     const channel = klsBersih(r[iCh]??"") || "(Kosong)";
     const c = r[iCat]??"", k = r[iKp]??"", d = r[iDesk]??"";
     if(![r[iCh],c,k,d].some(x => String(x??"").trim() !== "")) continue;
@@ -3590,6 +3601,9 @@ function csoDate(v){
   const s = String(v).trim(); let m;
   if((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return {y:+m[1], m:+m[2], d:+m[3]};
   if((m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/))){ let y = +m[3]; if(y < 100) y += 2000; return {y, m:+m[2], d:+m[1]}; }
+  const CM = {januari:1,jan:1,january:1,februari:2,pebruari:2,feb:2,february:2,maret:3,mar:3,march:3,april:4,apr:4,mei:5,may:5,juni:6,jun:6,june:6,juli:7,jul:7,july:7,agustus:8,agu:8,agt:8,agts:8,aug:8,august:8,september:9,sep:9,sept:9,oktober:10,okt:10,oct:10,october:10,november:11,nopember:11,nov:11,nop:11,desember:12,des:12,dec:12,december:12};
+  if((m = s.match(/(\d{1,2})[\s\-\/.,]*([A-Za-z]{3,})\.?[\s\-\/.,]*(\d{2,4})/)) && CM[m[2].toLowerCase()]){ let y = +m[3]; if(y < 100) y += 2000; return {y, m:CM[m[2].toLowerCase()], d:+m[1]}; }
+  if((m = s.match(/([A-Za-z]{3,})\.?\s+(\d{1,2}),?\s+(\d{4})/)) && CM[m[1].toLowerCase()]) return {y:+m[3], m:CM[m[1].toLowerCase()], d:+m[2]};
   return null;
 }
 
@@ -3598,9 +3612,10 @@ function csoParse(wb, year){
   const yy = String(year).slice(-2);
   const cats = CSO_CATS.map(c => ({...c}));
   const months = Array.from({length:12}, () => ({kasus:0, c:{}}));
-  const sheets = [], recs = [];
+  const sheets = [], recs = [], yrs = {}, bad = {};
+  const useAll = !wb.SheetNames.some(n => n.includes(yy));   // sheet dari Google Sheet tidak membawa tahun di namanya
   for(const name of wb.SheetNames){
-    if(!name.includes(yy) || !wb.Sheets[name]) continue;
+    if(!wb.Sheets[name] || (!useAll && !name.includes(yy))) continue;
     const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], {header:1, raw:true, defval:null});
     let h = -1;
     for(let i = 0; i < Math.min(rows.length, 15); i++){
@@ -3621,6 +3636,8 @@ function csoParse(wb, year){
     let n = 0;
     for(let r = h + 1; r < rows.length; r++){
       const row = rows[r], d = csoDate(row[iDate]);
+      if(!d && row[iDate] != null && String(row[iDate]).trim() !== ""){ const b = bad[name] || (bad[name] = {n:0, ex:String(row[iDate]).slice(0, 30)}); b.n++; }
+      if(d) yrs[d.y] = (yrs[d.y] || 0) + 1;
       if(!d || d.y !== year) continue;
       const M = months[d.m - 1]; M.kasus++; n++;
       const rec = {m:d.m, d:d.d || 1, ks:[]}; recs.push(rec);
@@ -3629,23 +3646,35 @@ function csoParse(wb, year){
     sheets.push({name, rows:n});
   }
   months.forEach(M => { M.total = Object.values(M.c).reduce((a, b) => a + b, 0); });
-  return {year, cats, months, sheets, recs};
+  return {year, cats, months, sheets, recs, yrs, bad};
+}
+const csoWarn = {};
+function csoWarnSet(k, label, bad){
+  csoWarn[k] = Object.entries(bad || {}).filter(([, v]) => /[A-Za-z]/.test(v.ex) && /\d/.test(v.ex)).map(([n, v]) => `${label} · ${n}: ${v.n} baris tanggal tidak terbaca, contoh "${v.ex}"`);
+  const all = Object.values(csoWarn).flat();
+  $("csoMsg").innerHTML = all.length ? `<div class="msg-err">${all.map(esc).join("<br>")}</div>` : "";
 }
 async function csoRead(){
   const year = csoYear(), yy = String(year).slice(-2);
   try{
     csoBusy("Mencari sheet bulanan file reject…"); await csoTick();
-    const names = XLSX.read(csoBuf, {type:"array", bookSheets:true}).SheetNames.filter(n => n.includes(yy));
+    const allNames = XLSX.read(csoBuf, {type:"array", bookSheets:true}).SheetNames;
+    const byYear = allNames.filter(n => n.includes(yy));
+    const names = byYear.length ? byYear : allNames;
     csoBusy(`Membaca ${names.length} sheet file reject… (hanya sheet ${year}, sheet lain dilewati)`); await csoTick();
     const wb = XLSX.read(csoBuf, {type:"array", sheets:names, dense:true, cellStyles:false, cellFormula:false, cellHTML:false, cellNF:false, cellText:false});
     csoBusy("Menghitung top 10 alasan reject…"); await csoTick();
     CSO = csoParse(wb, year);
-    if(!CSO.sheets.length){
+    if(!CSO.sheets.length || !CSO.recs.length){
+      const CSOyrs = CSO.yrs || {};
       CSO = null;
-      $("csoMsg").innerHTML = `<div class="msg-err">Tidak ada sheet bertahun ${year} dengan kolom TANGGAL REJECT di file Reg &amp; Reject CS Online. Cek nama sheet (mis. "Jan 26") dan header kolomnya.</div>`;
+      const ys = Object.keys(CSOyrs).sort();
+      $("csoMsg").innerHTML = ys.length && !ys.includes(String(year))
+        ? `<div class="msg-err">Tanggal reject di file Reg &amp; Reject CS Online bertahun ${ys.join(", ")}, bukan ${year}. Ubah kolom Tahun Rekap ke ${ys[ys.length-1]}.</div>`
+        : `<div class="msg-err">Tidak ada sheet dengan kolom TANGGAL REJECT di file Reg &amp; Reject CS Online. Cek header kolom di tab "top 10 (cso)".</div>`;
       csoRefresh(); return;
     }
-    $("csoMsg").innerHTML = ""; csoRefresh();
+    csoWarnSet("cso", "Top 10", CSO.bad); csoRefresh();
   }catch(e){
     $("csoMsg").innerHTML = `<div class="msg-err">Gagal membaca file reject: ${esc(e.message)}</div>`;
   }
@@ -3671,17 +3700,20 @@ function apvDate(v){
   if((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return {y:+m[1], m:+m[2], d:+m[3]};
   if((m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/))){ let y = +m[3]; if(y < 100) y += 2000; return {y, m:+m[2], d:+m[1]}; }
   if((m = s.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/))){ const mo = APV_MON[m[2].toLowerCase()]; if(mo) return {y:+m[3], m:mo, d:+m[1]}; }
-  return null;
+  return csoDate(v);   // format lain: "1-Mei-26", "Rabu, 7 Agts 2026", "1/Okt/2026", dst.
 }
 function apvParse(wb, year){
   const months = Array.from({length:12}, () => ({days:[], a:0, r:0, hari:0}));
-  const sheets = [];
+  const sheets = [], bad = {};
   for(const name of wb.SheetNames){
     const ws = wb.Sheets[name]; if(!ws) continue;
+    if(ws["!ref"]){ const rg = XLSX.utils.decode_range(ws["!ref"]); rg.s.r = 0; rg.s.c = 0; ws["!ref"] = XLSX.utils.encode_range(rg); }   // kolom A kosong tidak menggeser kolom
     const rows = XLSX.utils.sheet_to_json(ws, {header:1, raw:true, defval:null});
     let n = 0;
     for(const row of rows){
-      const dt = apvDate(row[1]); if(!dt || dt.y !== year) continue;
+      const dt = apvDate(row[1]);
+      if(!dt && typeof row[1] === "string" && /\d/.test(row[1]) && /[A-Za-z]/.test(row[1]) && (typeof row[2] === "number" || typeof row[3] === "number")){ const b = bad[name] || (bad[name] = {n:0, ex:row[1].slice(0, 30)}); b.n++; }
+      if(!dt || dt.y !== year) continue;
       const a = typeof row[2] === "number" ? row[2] : null, r = typeof row[3] === "number" ? row[3] : null;
       if(a == null && r == null) continue;
       months[dt.m - 1].days.push({d:dt.d, a:a || 0, r:r || 0}); n++;
@@ -3693,7 +3725,7 @@ function apvParse(wb, year){
     M.a = M.days.reduce((t, x) => t + x.a, 0); M.r = M.days.reduce((t, x) => t + x.r, 0);
     M.hari = M.days.filter(x => x.a + x.r > 0).length;
   });
-  return {year, months, sheets};
+  return {year, months, sheets, bad};
 }
 async function apvRead(){
   const year = csoYear();
@@ -3707,7 +3739,7 @@ async function apvRead(){
       $("csoMsg").innerHTML = `<div class="msg-err">Tidak ada data tanggal tahun ${year} di file Pembukaan Rekening &amp; Reject OLOB. Cek kolom Tanggal, Aproved Cs online, dan Riject Cs Online.</div>`;
       csoRefresh(); return;
     }
-    $("csoMsg").innerHTML = ""; csoRefresh();
+    csoWarnSet("apv", "Pembukaan Rek & OLOB", APV.bad); csoRefresh();
   }catch(e){
     $("csoMsg").innerHTML = `<div class="msg-err">Gagal membaca file pembukaan rekening: ${esc(e.message)}</div>`;
   }
@@ -4164,14 +4196,14 @@ try{const v=localStorage.getItem(GS_KEY);if(gsId(v))gsLink=v;}catch(e){}
 const GS_EVERY=60000; // cek perubahan tiap 60 detik
 const GS_BULAN=["jan","feb","mar","apr","mei","jun","jul","agu","sep","okt","nov","des"];
 function gsRoute(tab){
-  const m=tab.match(/\(\s*(inbound|outbound|digital|klasifikasi|cso)\s*\)/i);if(!m)return null;
+  const m=tab.match(/\(\s*(inbound|outbound|digital|klasifikasi|cso)\b[^)]*\)?/i);if(!m)return null;
   const g=m[1].toLowerCase();
   let name=tab.replace(m[0]," ").replace(/\s+/g," ").trim()||"Data";
   if(g==="inbound"&&/^avt$/i.test(name))name="AHT";
   const n=name.toLowerCase();
   if(g==="digital")return{id:"digRekap",name};
   if(g==="klasifikasi")return{id:"klsFile",name};
-  if(g==="cso")return{id:/olob|pembukaan/.test(n)?"apvFile":"csoFile",name};
+  if(g==="cso")return{id:/top|\breg\b|cs\s*online/.test(n)?"csoFile":"apvFile",name};
   if(g==="inbound"){
     if(!/10\s*top/.test(n))return{id:"inbFile",name};
     if(/komplain\s*tr/.test(n))name="10 Top Komplain Transaksi"; // nama panjang terpotong saat diekspor
@@ -4809,48 +4841,48 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 <style>
 /* ==== Pelihat: filter SERAGAM (Inbound, Digital, Outbound, CSO; Klasifikasi tidak diubah) ====
    Satu ukuran: tinggi 34px, huruf .8rem, label .8rem. Sejajar dengan baris tab, rata kanan. */
-body.is-viewer :is(#view-inbound,#view-digital,#view-outbound,#view-cso) .vf .ctrl-box :is(select,input[type=date],input[type=text],.filter-btn){
+:is(body.is-viewer,body.gs-on) :is(#view-inbound,#view-digital,#view-outbound,#view-cso) .vf .ctrl-box :is(select,input[type=date],input[type=text],.filter-btn){
   height:34px!important;box-sizing:border-box!important;font-size:.8rem!important;font-weight:600!important;
   padding:0 .85rem!important;border-radius:10px!important;line-height:normal!important;color:var(--ink)!important;
   background:transparent!important;border:1.5px solid #BFD6C8!important}
-body.is-viewer :is(#view-inbound,#view-digital,#view-outbound,#view-cso) .vf .ctrl-box .btn{height:34px!important;box-sizing:border-box!important;font-size:.8rem!important;padding:0 .85rem!important;border-radius:10px!important;white-space:nowrap}
-body.is-viewer :is(#view-inbound,#view-digital,#view-outbound,#view-cso) .vf .ctrl-box :is(.field label,.filter-dropdown>label){
+:is(body.is-viewer,body.gs-on) :is(#view-inbound,#view-digital,#view-outbound,#view-cso) .vf .ctrl-box .btn{height:34px!important;box-sizing:border-box!important;font-size:.8rem!important;padding:0 .85rem!important;border-radius:10px!important;white-space:nowrap}
+:is(body.is-viewer,body.gs-on) :is(#view-inbound,#view-digital,#view-outbound,#view-cso) .vf .ctrl-box :is(.field label,.filter-dropdown>label){
   font-size:.8rem!important;font-weight:600!important;color:var(--muted)!important;margin:0!important;white-space:nowrap!important;display:inline-block!important}
-body.is-viewer :is(#view-inbound,#view-digital,#view-outbound,#view-cso) .vf .ctrl-box .field{display:flex!important;flex-direction:row!important;align-items:center!important;gap:.45rem!important;flex:0 0 auto!important;min-width:0!important}
-body.is-viewer :is(#view-inbound,#view-digital,#view-outbound,#view-cso) .vf .ctrl-box .filter-dropdown{display:flex;flex-direction:row;align-items:center;gap:.45rem;flex:0 0 auto;min-width:0}
-body.is-viewer #inbFilterCard .ctrl-box .field select{min-width:6.5rem!important;padding-right:.3rem!important}
-body.is-viewer #inbFilterCard .ctrl-box .field input[type=date]{width:8.6rem!important}
-body.is-viewer :is(#view-inbound,#view-digital,#view-outbound,#view-cso) .vf .ctrl-box .sem-bar{height:34px;box-sizing:border-box;padding:3px;margin:0;gap:3px;border-radius:11px;align-self:center}
-body.is-viewer :is(#view-inbound,#view-digital,#view-outbound,#view-cso) .vf .ctrl-box .sem-bar button{height:28px;padding:0 .85rem;font-size:.8rem;border-radius:8px;white-space:nowrap}
-body.is-viewer :is(#view-inbound,#view-digital,#view-outbound,#view-cso) .vf .ctrl-box,body.is-viewer :is(#view-inbound,#view-digital,#view-outbound,#view-cso) .vf .ctrl-box .ctrl-row{gap:.45rem .6rem!important;align-items:center!important}
+:is(body.is-viewer,body.gs-on) :is(#view-inbound,#view-digital,#view-outbound,#view-cso) .vf .ctrl-box .field{display:flex!important;flex-direction:row!important;align-items:center!important;gap:.45rem!important;flex:0 0 auto!important;min-width:0!important}
+:is(body.is-viewer,body.gs-on) :is(#view-inbound,#view-digital,#view-outbound,#view-cso) .vf .ctrl-box .filter-dropdown{display:flex;flex-direction:row;align-items:center;gap:.45rem;flex:0 0 auto;min-width:0}
+:is(body.is-viewer,body.gs-on) #inbFilterCard .ctrl-box .field select{min-width:6.5rem!important;padding-right:.3rem!important}
+:is(body.is-viewer,body.gs-on) #inbFilterCard .ctrl-box .field input[type=date]{width:8.6rem!important}
+:is(body.is-viewer,body.gs-on) :is(#view-inbound,#view-digital,#view-outbound,#view-cso) .vf .ctrl-box .sem-bar{height:34px;box-sizing:border-box;padding:3px;margin:0;gap:3px;border-radius:11px;align-self:center}
+:is(body.is-viewer,body.gs-on) :is(#view-inbound,#view-digital,#view-outbound,#view-cso) .vf .ctrl-box .sem-bar button{height:28px;padding:0 .85rem;font-size:.8rem;border-radius:8px;white-space:nowrap}
+:is(body.is-viewer,body.gs-on) :is(#view-inbound,#view-digital,#view-outbound,#view-cso) .vf .ctrl-box,:is(body.is-viewer,body.gs-on) :is(#view-inbound,#view-digital,#view-outbound,#view-cso) .vf .ctrl-box .ctrl-row{gap:.45rem .6rem!important;align-items:center!important}
 
 /* Inbound: filter satu baris, di kanan baris tab */
-body.is-viewer #inbBar{align-items:center}
-body.is-viewer #inbFilterCard .ctrl-box{justify-content:flex-end}
+:is(body.is-viewer,body.gs-on) #inbBar{align-items:center}
+:is(body.is-viewer,body.gs-on) #inbFilterCard .ctrl-box{justify-content:flex-end}
 @media(min-width:1024px){
-  body.is-viewer #inbFilterCard .ctrl-box,body.is-viewer #inbFilterCard .ctrl-row{flex-wrap:nowrap}
+  :is(body.is-viewer,body.gs-on) #inbFilterCard .ctrl-box,:is(body.is-viewer,body.gs-on) #inbFilterCard .ctrl-row{flex-wrap:nowrap}
 }
 
 /* CSO: tidak ada tab, jadi filter satu baris rata kanan (posisi sama dengan modul lain) */
-body.is-viewer #csoFilterCard .up-grid .ctrl-box{justify-content:center}
-body.is-viewer #csoFilterCard .ctrl-row,body.is-viewer #csoFilterCard .ctrl-row.cso-vr{display:flex!important;flex-wrap:nowrap;grid-template-columns:none}
+:is(body.is-viewer,body.gs-on) #csoFilterCard .up-grid .ctrl-box{justify-content:center}
+:is(body.is-viewer,body.gs-on) #csoFilterCard .ctrl-row,:is(body.is-viewer,body.gs-on) #csoFilterCard .ctrl-row.cso-vr{display:flex!important;flex-wrap:nowrap;grid-template-columns:none}
 @media(min-width:1024px){
-  body.is-viewer #csoFilterCard .up-grid .ctrl-box{flex-wrap:nowrap}
+  :is(body.is-viewer,body.gs-on) #csoFilterCard .up-grid .ctrl-box{flex-wrap:nowrap}
 }
 @media(max-width:1023px){
-  body.is-viewer #csoFilterCard .up-grid .ctrl-box,body.is-viewer #csoFilterCard .ctrl-row{flex-wrap:wrap}
-  body.is-viewer #csoFilterCard .up-grid .ctrl-box{justify-content:flex-start}
+  :is(body.is-viewer,body.gs-on) #csoFilterCard .up-grid .ctrl-box,:is(body.is-viewer,body.gs-on) #csoFilterCard .ctrl-row{flex-wrap:wrap}
+  :is(body.is-viewer,body.gs-on) #csoFilterCard .up-grid .ctrl-box{justify-content:flex-start}
 }
 </style>
 
 <style>
 /* Pelihat: naikkan filter sedikit supaya pas di tengah baris tab */
-body.is-viewer :is(#inbFilterCard,#digFilterCard,#outFilterCard) .ctrl-box{transform:translateY(-3px)}
+:is(body.is-viewer,body.gs-on) :is(#inbFilterCard,#digFilterCard,#outFilterCard) .ctrl-box{transform:translateY(-3px)}
 </style>
 
 <style>
 .field[hidden]{display:none!important}
-body.is-viewer :is(#view-outbound) .vf .ctrl-box .field[hidden]{display:none!important}
+:is(body.is-viewer,body.gs-on) :is(#view-outbound) .vf .ctrl-box .field[hidden]{display:none!important}
 /* Production Report (Agent): pengecualian + download kecil, rata kanan */
 .out-tool{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:.5rem 1rem;margin:0 0 .9rem}
 .out-ex{display:flex;align-items:center;gap:.45rem;font-size:.8rem;font-weight:600;color:var(--ink);cursor:pointer}
@@ -4859,18 +4891,18 @@ body.is-viewer :is(#view-outbound) .vf .ctrl-box .field[hidden]{display:none!imp
 
 <style>
 /* Outbound (Pelihat): rapatkan lebar supaya Jenis Report + Bulan + tanggal tetap satu baris dengan 3 tab */
-body.is-viewer #outFilterCard #outMenu{min-width:6rem!important;width:6rem!important}
-body.is-viewer #outFilterCard #outAgMonth{min-width:8.2rem!important;width:8.2rem!important}
-body.is-viewer #outFilterCard .field input[type=date]{width:7.6rem!important;padding:0 .45rem!important}
-body.is-viewer #outFilterCard .ctrl-box,body.is-viewer #outFilterCard .ctrl-row{gap:.4rem .5rem!important}
-body.is-viewer #view-outbound.active #outBody>.subtabs{gap:.25rem}
-body.is-viewer #view-outbound.active #outBody>.subtabs .subtab{padding:.45rem .6rem}
-body.is-viewer #view-outbound.active{column-gap:.8rem}
+:is(body.is-viewer,body.gs-on) #outFilterCard #outMenu{min-width:6rem!important;width:6rem!important}
+:is(body.is-viewer,body.gs-on) #outFilterCard #outAgMonth{min-width:8.2rem!important;width:8.2rem!important}
+:is(body.is-viewer,body.gs-on) #outFilterCard .field input[type=date]{width:7.6rem!important;padding:0 .45rem!important}
+:is(body.is-viewer,body.gs-on) #outFilterCard .ctrl-box,:is(body.is-viewer,body.gs-on) #outFilterCard .ctrl-row{gap:.4rem .5rem!important}
+:is(body.is-viewer,body.gs-on) #view-outbound.active #outBody>.subtabs{gap:.25rem}
+:is(body.is-viewer,body.gs-on) #view-outbound.active #outBody>.subtabs .subtab{padding:.45rem .6rem}
+:is(body.is-viewer,body.gs-on) #view-outbound.active{column-gap:.8rem}
 </style>
 
 <style>
 /* dropdown: ruang teks lebih lega (padding kanan kecil karena sudah ada panah) */
-body.is-viewer :is(#view-inbound,#view-digital,#view-outbound,#view-cso) .vf .ctrl-box select{padding:0 .3rem 0 .6rem!important}
+:is(body.is-viewer,body.gs-on) :is(#view-inbound,#view-digital,#view-outbound,#view-cso) .vf .ctrl-box select{padding:0 .3rem 0 .6rem!important}
 </style>
 
 <style>
@@ -4899,7 +4931,7 @@ body.is-viewer :is(#view-inbound,#view-digital,#view-outbound,#view-cso) .vf .ct
   function al(){
     const e=document.querySelector('#outBody .pf-ctrl'); if(!e) return;
     const r=document.querySelector('#outFilterCard .ctrl-row');
-    if(!document.body.classList.contains('is-viewer')||!r||!r.offsetWidth||window.innerWidth<1024){e.style.width='';return;}
+    if(!document.body.matches('.is-viewer,.gs-on')||!r||!r.offsetWidth||window.innerWidth<1024){e.style.width='';return;}
     e.style.width=r.offsetWidth+'px';
   }
   const row=document.querySelector('#outFilterCard .ctrl-row');
