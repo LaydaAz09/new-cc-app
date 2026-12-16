@@ -656,7 +656,7 @@ body.is-viewer #gsBox{display:none}
       <div class="hero-right">
         <div class="period-box">
           <div id="homeCalIcon"></div>
-          <div><small>Status Sistem</small><b>5 Sistem Siap Digunakan</b></div>
+          <div><small>Status Dashboard</small><b>5 Dashboard Siap Digunakan</b></div>
         </div>
       </div>
     </div>
@@ -684,13 +684,9 @@ body.is-viewer #gsBox{display:none}
           </div>
           <h2 class="mod-title">Inbound Call Center (Voice)</h2>
           <p class="mod-desc">Monitoring trafik panggilan masuk harian &amp; per jam, pencapaian Service Level (SL 20 detik), Answer Rate, serta tingkat Abandonment.</p>
-          <div class="mod-meta">
-            <b>Format File Input</b>
-            Data Call Tracking (.xls / .xlsx) dengan kolom DATE, COF, ACD Calls, Aban Calls, dan Call within 20 sec.
-          </div>
         </div>
         <div class="mod-foot">
-          <button class="btn-open" onclick="switchPage('inbound')">Buka Sistem →</button>
+          <button class="btn-open" onclick="switchPage('inbound')">Buka Dashboard →</button>
         </div>
       </div>
 
@@ -703,13 +699,9 @@ body.is-viewer #gsBox{display:none}
           </div>
           <h2 class="mod-title">Digital Channel Performance</h2>
           <p class="mod-desc">Analisis interaksi media sosial &amp; aplikasi (Instagram, Email, Play Store, Facebook, App Store), tren bulanan, serta cek konsistensi data.</p>
-          <div class="mod-meta">
-            <b>Format File Input</b>
-            File Rekapan Digital dengan sheet bulanan Januari s.d. Desember (.xlsx).
-          </div>
         </div>
         <div class="mod-foot">
-          <button class="btn-open" onclick="switchPage('digital')">Buka Sistem →</button>
+          <button class="btn-open" onclick="switchPage('digital')">Buka Dashboard →</button>
         </div>
       </div>
 
@@ -722,13 +714,9 @@ body.is-viewer #gsBox{display:none}
           </div>
           <h2 class="mod-title">Production Report (Outbound)</h2>
           <p class="mod-desc">Evaluasi produktivitas Agent dan Campaign telesales per program, rasio Connected, Contacted, Deal, serta ekspor summary Excel.</p>
-          <div class="mod-meta">
-            <b>Format File Input</b>
-            Agent Production Report dan Campaign Production Report (.xls / .xlsx) &mdash; masing-masing tersimpan sendiri.
-          </div>
         </div>
         <div class="mod-foot">
-          <button class="btn-open" onclick="switchPage('outbound')">Buka Sistem →</button>
+          <button class="btn-open" onclick="switchPage('outbound')">Buka Dashboard →</button>
         </div>
       </div>
 
@@ -741,13 +729,9 @@ body.is-viewer #gsBox{display:none}
           </div>
           <h2 class="mod-title">Klasifikasi Case &amp; Permasalahan</h2>
           <p class="mod-desc">Klasifikasi otomatis sub-kategori berdasarkan deskripsi tiket (Informasi, Request, Miscellaneous, Complaint), filter multi-channel, dan unduh rekap rumus Excel.</p>
-          <div class="mod-meta">
-            <b>Format File Input</b>
-            File Excel (.xlsx / .xlsm / .xls) dengan kolom Channel, Category, Kategori Permasalahan, dan Deskripsi.
-          </div>
         </div>
         <div class="mod-foot">
-          <button class="btn-open" onclick="switchPage('klasifikasi')">Buka Sistem →</button>
+          <button class="btn-open" onclick="switchPage('klasifikasi')">Buka Dashboard →</button>
         </div>
       </div>
 
@@ -760,13 +744,9 @@ body.is-viewer #gsBox{display:none}
           </div>
           <h2 class="mod-title">CSO &mdash; Customer Service Online</h2>
           <p class="mod-desc">Rekap keseluruhan pembukaan rekening &amp; reject OLOB (approve vs reject) plus visualisasi Top 10 alasan reject, bisa diunduh ke Excel.</p>
-          <div class="mod-meta">
-            <b>Format File Input</b>
-            Dua file Excel: Pembukaan Rek &amp; Reject OLOB (data keseluruhan) dan Reg &amp; Reject CS Online (Top 10 alasan reject).
-          </div>
         </div>
         <div class="mod-foot">
-          <button class="btn-open" onclick="switchPage('cso')">Buka Sistem →</button>
+          <button class="btn-open" onclick="switchPage('cso')">Buka Dashboard →</button>
         </div>
       </div>
     </div>
@@ -5013,5 +4993,21 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   window.addEventListener('zoomfit',al);
 })();
 </script>
+<style>
+/* CSO: filter mengisi penuh satu baris (layar laptop) */
+@media(min-width:1024px){
+  :is(body.is-viewer,body.gs-on) #view-cso #csoFilterCard .up-grid{display:block!important}
+  :is(body.is-viewer,body.gs-on) #view-cso #csoFilterCard .up-grid>div:not(.ctrl-box){display:none!important}
+  :is(body.is-viewer,body.gs-on) #view-cso #csoFilterCard .ctrl-box{display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;width:100%!important;gap:1rem!important;box-sizing:border-box!important;padding-left:18px!important;padding-right:18px!important}
+  :is(body.is-viewer,body.gs-on) #view-cso #csoFilterCard .ctrl-box .ctrl-row{display:flex!important;flex-wrap:nowrap!important;gap:1rem!important;min-width:0}
+  :is(body.is-viewer,body.gs-on) #view-cso #csoFilterCard .ctrl-box .ctrl-row:nth-child(1){flex:2.2 1 0!important}
+  :is(body.is-viewer,body.gs-on) #view-cso #csoFilterCard .ctrl-box .ctrl-row:nth-child(2){flex:1.3 1 0!important}
+  :is(body.is-viewer,body.gs-on) #view-cso #csoFilterCard .ctrl-box .ctrl-row:nth-child(3){flex:1.4 1 0!important}
+  :is(body.is-viewer,body.gs-on) #view-cso #csoFilterCard .ctrl-box .ctrl-row .field{flex:1 1 auto!important;min-width:0!important}
+  :is(body.is-viewer,body.gs-on) #view-cso #csoFilterCard .ctrl-box .ctrl-row .field :is(input,select){flex:1 1 0!important;width:100%!important;min-width:0!important;height:40px!important;font-size:.92rem!important}
+  :is(body.is-viewer,body.gs-on) #view-cso #csoFilterCard .ctrl-box .ctrl-row .field label{font-size:.9rem!important}
+  :is(body.is-viewer,body.gs-on) #view-cso #csoFilterCard .ctrl-box .btn{height:40px!important;font-size:.92rem!important;padding:0 1.2rem!important;white-space:nowrap}
+}
+</style>
 </body>
 </html>
