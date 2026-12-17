@@ -940,6 +940,7 @@ body.is-viewer #gsBox{display:none}
               </select>
             </div>
             <div class="field" id="outAgMonthF" hidden><label for="outAgMonth">Bulan</label><select id="outAgMonth"></select></div>
+            <div class="field" id="outCampMonthF" hidden><label for="outCampMonth">Bulan</label><select id="outCampMonth"></select></div>
             <div class="field"><label for="outD1">Tanggal Awal</label><input type="date" id="outD1"></div>
             <div class="field"><label for="outD2">Tanggal Akhir</label><input type="date" id="outD2"></div>
           </div>
@@ -2103,19 +2104,34 @@ function topParse(ws, sheetName){
     items.push({name: topTxt(g(r,0)), m, total});
   }
   if(!items.length) throw new Error(`Tidak ada baris data di bawah header pada sheet "${sheetName}".`);
-  let block = null;
-  for(; r < rows.length && !block; r++){
-    if(!isHead(r)) continue;
-    let c = 1; while(c < rows[r].length && topMonthOf(g(r,c)) === undefined) c++;
-    if(c >= rows[r].length) continue;
-    block = {month: topMonthOf(g(r,c)), items: []};
-    for(let q = r + 1; q < rows.length && topTxt(g(q,0)); q++){ const v = topNum(g(q,c)); if(v != null) block.items.push({name: topTxt(g(q,0)), v}); }
+  /* Tabel update di bawah ("Deskripsi | <bulan>"): yang dipakai selalu yang PALING BAWAH, bulan apa pun. */
+  let block = null, blockRow = 0;
+  for(; r < rows.length && !/^breakdown/i.test(topTxt(g(r,0))); r++){
+    const row = rows[r] || [], k = row.findIndex(v => /^deskripsi/i.test(topTxt(v)));
+    if(k < 0) continue;
+    const cols = []; for(let c = k + 1; c < row.length; c++) if(topMonthOf(row[c]) !== undefined) cols.push(c);
+    if(cols.length !== 1) continue;
+    const list = [];
+    for(let q = r + 1; q < rows.length && topTxt(g(q,k)); q++){ const v = topNum(g(q,cols[0])); if(v != null) list.push({name: topTxt(g(q,k)), v}); }
+    if(list.length){ block = {month: topMonthOf(row[cols[0]]), items: list}; blockRow = r; }
+  }
+  /* angka bulan tersebut diambil dari tabel update */
+  if(block){
+    const key = s => topKey(s).replace(/[^a-z0-9]/g, ""), byKey = new Map(items.map(it => [key(it.name), it]));
+    items.forEach(it => it.m[block.month] = null);
+    block.items.forEach(x => {
+      let it = byKey.get(key(x.name));
+      if(!it){ it = {name: x.name, m: Array(12).fill(null), total: 0}; items.push(it); byKey.set(key(x.name), it); }
+      it.m[block.month] = (it.m[block.month] || 0) + x.v;
+    });
+    items.forEach(it => it.total = it.m.reduce((a,b) => a + (b || 0), 0));
   }
   let note = "";
+  for(let q = blockRow; q < rows.length && !note; q++) for(let c = 0; c < (rows[q]||[]).length; c++){ const t = topTxt(g(q,c)); if(/^update/i.test(t)){ note = t; break; } }
   for(let q = 0; q < Math.min(rows.length, 40) && !note; q++) for(let c = 0; c < (rows[q]||[]).length; c++){ const t = topTxt(g(q,c)); if(/^update/i.test(t)){ note = t; break; } }
   const dm = /(\d{1,2}\/\d{1,2}\/)(\d{4}|\d{2})/.exec(note);
   const months = [];
-  for(let m = 0; m < 12; m++) if(items.some(i => i.m[m] > 0) || (block && block.month === m && block.items.length)) months.push(m);
+  for(let m = 0; m < 12; m++) if(items.some(i => i.m[m] > 0)) months.push(m);
   if(!months.length) throw new Error(`Sheet "${sheetName}" belum berisi angka per bulan.`);
   return {items, block, note, upd: dm ? dm[1] + (dm[2].length === 2 ? "20" : "") + dm[2] : "", months, bd: topParseBD(rows, items)};
 }
@@ -2205,7 +2221,8 @@ function topCombine(){
     if(!x){ map.set(k, {name: it.name, m: it.m.slice(), total: it.total}); return; }
     x.m = x.m.map((v, i) => v == null && it.m[i] == null ? null : (v || 0) + (it.m[i] || 0)); x.total += it.total;
   }));
-  return {items: [...map.values()], block: P[0].block && {month: P[0].block.month, items: []}, note: P[0].note, upd: P[0].upd,
+  const U = P.filter(d => d.block).sort((a,b) => b.block.month - a.block.month)[0] || P[0];
+  return {items: [...map.values()], block: U.block && {month: U.block.month, items: []}, note: U.note, upd: U.upd,
     months: [...new Set(P.flatMap(d => d.months))].sort((a,b) => a - b), bd: null};
 }
 function topFillSel(){
@@ -2512,14 +2529,19 @@ function parseOutAgentNew(rows, h){
     for(const c in cc) o.codes[c] = outNv(r[cc[c]]);
     o.it = sum(o,600); o.br = sum(o,700); return o;
   };
-  const out = [], stack = [];   // susunan baris: Campaign > SPV > TL > Agent
+  const out = [], stack = [], KN = new Set(Object.values(OUT_PROGRAMS).flatMap(c => c.c).map(outNorm));   // susunan baris: Campaign > SPV > TL > Agent
   for(let i=h+1; i<rows.length; i++){
     const r = rows[i]||[], n = String(r[0] == null ? '' : r[0]).trim(); if(!n) continue;
     if(/^grand\s+total$/i.test(n)) break;
     const num = !isNaN(parseFloat(r[db]));
-    if(/^total /i.test(n)){ stack.pop(); continue; }
-    if(!num){ stack.push(n); continue; }
-    if(stack.length) out.push(rec(r, stack[0], n));
+    if(/^total /i.test(n)){
+      const t = outNorm(n.slice(6)); let k = -1;
+      for(let q=stack.length-1; q>=0; q--) if(outNorm(stack[q]) === t){ k = q; break; }
+      if(k >= 0) stack.length = k; else stack.pop();
+      continue;
+    }
+    if(!num || KN.has(outNorm(n))){ stack.push(n); continue; }
+    if(stack.length){ const o = rec(r, stack.find(x => KN.has(outNorm(x))) || stack[0], n); o.path = stack.slice(); out.push(o); }
   }
   return out;
 }
@@ -2568,7 +2590,7 @@ function outRates(t, z){
   t.br_ = outDv(t.br, t.ct, z); t.ar = outDv(t.at, t.ut, z);
   return t;
 }
-function outPick(recs, camps){ const w = new Set(camps.map(outNorm)); return recs.filter(r => w.has(outNorm(r.c)) || (r.c2 && w.has(outNorm(r.c2)))); }
+function outPick(recs, camps){ const w = new Set(camps.map(outNorm)); return recs.filter(r => w.has(outNorm(r.c)) || (r.c2 && w.has(outNorm(r.c2))) || (r.path && r.path.some(x => w.has(outNorm(x))))); }
 function outTableHtml(h, rows){
   return `<div class="tw"><table><thead><tr>${h.map((x,i) => `<th class="${i===0?'l':'r'}">${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr class="${r.k||''}">${r.c.map((x,i) => `<td class="${i===0?'l':'r'}">${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
@@ -2747,6 +2769,17 @@ function parseOutRev(rows){
   return out;
 }
 const outRevSum = k => OUT_REV.reduce((n,x) => n + x[k], 0);
+/* Kartu Total Revenue di atas mengikuti filter Bulan; tabel rincian di bawah tetap */
+function outRevKpi(){
+  const none = sub => ['Total Revenue', '-', sub, false];
+  if(!OUT_REV) return none('data amount & revenue belum terbaca');
+  const m = OUT_S.mode === 'agent' ? (OUT_A.view === 'all' ? 0 : +OUT_A.view) : (OUT_C.m[OUT_C.view] ? OUT_C.view : 0);
+  if(!m) return ['Total Revenue', outRp(outRevSum('r')), 'amount ' + outRp(outRevSum('a')), false];
+  const pick = (names, key) => { const i = names.findIndex(n => outTabMonth(n) === m); return i < 0 ? null : OUT_REV.reduce((t, x) => t + (x[key][i] || 0), 0); };
+  const r = pick(OUT_REV.rm, 'rm'), a = pick(OUT_REV.am, 'am');
+  if(r === null) return none('belum ada kolom ' + MONTHS_ID[m-1]);
+  return ['Revenue ' + MONTHS_ID[m-1], outRp(r), a === null ? '' : 'amount ' + outRp(a), false];
+}
 function outRevCard(){
   if(!OUT_REV || !OUT_REV.length) return '';
   const vals = x => [...x.st.slice(0,7), x.st[8], ...x.am, ...x.rm];
@@ -2765,7 +2798,11 @@ $("outFileRev").addEventListener('change', async e => {
   const f = e.target.files[0]; if(!f) return;
   try{
     const wb = XLSX.read(await f.arrayBuffer(), {type:'array'});
-    OUT_REV = parseOutRev(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, defval:''}));
+    /* coba semua tab, lewati yang formatnya bukan tabel revenue; kalau lebih dari satu, pakai yang paling kanan */
+    let found = null, why = null;
+    wb.SheetNames.forEach(n => { try{ const d = parseOutRev(XLSX.utils.sheet_to_json(wb.Sheets[n], {header:1, defval:''})); if(d.length) found = d; }catch(x){ why = x; } });
+    if(!found) throw why || new Error('tabelnya kosong');
+    OUT_REV = found;
     $("outNameRev").textContent = f.name;
     renderOutbound();
   }catch(err){ alert('File Amount & Revenue gagal dibaca: ' + err.message); }
@@ -2784,7 +2821,7 @@ function outRenderMain(){
       ['Contacted Rate', outFP(t.tr,2), outFI(t.ct)+' contacted', false],
       ['Deal', outFI(t.br), outFI(t.it)+' follow up', true],
       ['Deal Rate', outFP(t.br_,2), 'deal / contacted', true],
-      ['Total Revenue', OUT_REV ? outRp(outRevSum('r')) : '-', OUT_REV ? 'amount ' + outRp(outRevSum('a')) : 'unggah file amount & revenue', false]
+      outRevKpi()
     ];
     return `<div class="kpis-auto">${items.map(x => `<div class="kpi${x[3]?' gold':''}"><div class="kb"><div class="kl">${x[0]}</div><div class="kv">${x[1]}</div><div class="kt">${x[2]}</div></div></div>`).join('')}</div>`;
   };
@@ -2815,7 +2852,8 @@ function outRenderMain(){
         tabs.push({name, rows, note, sub});
       }
       const known = new Set([...Object.values(OUT_PROGRAMS).flatMap(c => c.c), "CALL TEST", "CampaignDev", "UPLOAD1TES126AUG"].map(outNorm));   // campaign tes, sengaja diabaikan
-      const unmappedA = [...new Set(recs.filter(r => !known.has(outNorm(r.c)) && !(r.c2 && known.has(outNorm(r.c2)))).map(r => r.c))];
+      const unmappedA = [...new Set(recs.filter(r => !known.has(outNorm(r.c)) && !(r.c2 && known.has(outNorm(r.c2))) && !(r.path && r.path.some(x => known.has(outNorm(x))))).map(r => r.c))];
+      if(!tabs.length){ o.innerHTML = outTabsHtml() + '<div class="msg-warn">Tidak ada data yang cocok dengan daftar program (OUT_PROGRAMS). ' + (unmappedA.length ? 'Campaign di file yang belum terpetakan: ' + esc(unmappedA.join(', ')) : 'Semua agent mungkin terkena pengecualian.') + '</div>'; return; }
       const sm = tabs.map(t => ({...t.rows[t.rows.length-1], a:t.name}));
       if(sm.length > 1) sm.push(outRates({a:'TOTAL', ...outSum(sm.map(x => ({...x, codes:{}})))}));
       const H = ['AGENT', ...OUT_MH, 'CONNECTED RATE', 'CONTACTED RATE', 'DEAL RATE', 'ATTEMPT RATIO'];
@@ -2901,6 +2939,21 @@ const OUT_IN = {campaign:"outFileCamp"};
 const OUT_NM = {agent:"Agent Production Report", campaign:"Campaign Production Report"};
 // tanggal disimpan terpisah untuk Agent dan Campaign
 const OUT_DT = {agent:[$("outD1").value, $("outD2").value], campaign:[$("outD1").value, $("outD2").value]};
+/* ---- Campaign Production Report per bulan (tiap tab spreadsheet = 1 bulan) ---- */
+const OUT_C = {m:{}, view:0};
+const outTabMonth = n => { const x = /\b(jan|feb|mar|apr|mei|may|jun|jul|agu|agt|aug|sep|okt|oct|nov|des|dec)/i.exec(n); return x ? {jan:1,feb:2,mar:3,apr:4,mei:5,may:5,jun:6,jul:7,agu:8,agt:8,aug:8,sep:9,okt:10,oct:10,nov:11,des:12,dec:12}[x[1].toLowerCase()] : 0; };
+function outCampShow(m){
+  OUT_C.view = m; OUT_S.data.campaign = OUT_C.m[m];
+  const y = outTd.getFullYear(), end = m === outTd.getMonth()+1 ? outTd : new Date(y, m, 0);
+  OUT_DT.campaign = [`${y}-${outPad(m)}-01`, `${y}-${outPad(m)}-${outPad(end.getDate())}`];
+}
+function outCampUi(){
+  const ms = Object.keys(OUT_C.m).map(Number).sort((a,b) => a-b), el = $("outCampMonth");
+  el.innerHTML = ms.map(m => `<option value="${m}">${MONTHS_ID[m-1]}</option>`).join('');
+  el.value = String(OUT_C.view);
+  $("outCampMonthF").hidden = !(ms.length && OUT_S.mode === 'campaign');
+}
+$("outCampMonth").onchange = e => { outCampShow(+e.target.value); outActivate(); outSyncUi(); renderOutbound(); };
 function outActivate(){
   [$("outD1").value, $("outD2").value] = OUT_DT[OUT_S.mode];
   if(OUT_S.mode === 'agent') OUT_S.data.agent = OUT_A.m[outASel()[0]] || null;
@@ -2909,7 +2962,7 @@ function outActivate(){
 }
 function outSyncUi(){
   const m = OUT_S.mode, C = OUT_S.data.campaign;
-  outAgentUi();
+  outAgentUi(); outCampUi();
   $("outNameCamp").textContent = C ? C.name : "File CAMPAIGN PRODUCTION REPORT (.xls / .xlsx)";
   $("outTtl").textContent = m ? OUT_NM[m] : 'Production Report';
 }
@@ -2926,8 +2979,17 @@ Object.entries(OUT_IN).forEach(([mode, id]) => {
       try{
         const buf = ev.target.result;
         const wb = XLSX.read(buf, {type:'array'});
-        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, defval:null});
-        OUT_S.data[mode] = {buf, rows, name:f.name};
+        const toRows = n => XLSX.utils.sheet_to_json(wb.Sheets[n], {header:1, defval:null});
+        const months = {};
+        wb.SheetNames.forEach(n => {
+          const m = outTabMonth(n); if(!m || !wb.Sheets[n]['!ref']) return;
+          const one = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(one, wb.Sheets[n], n);
+          months[m] = {buf:XLSX.write(one, {type:'array', bookType:'xlsx'}), rows:toRows(n), name:n};
+        });
+        OUT_C.m = months;
+        const ms = Object.keys(months).map(Number);
+        if(ms.length){ const now = outTd.getMonth()+1; outCampShow(months[OUT_C.view] ? OUT_C.view : months[now] ? now : Math.max(...ms)); }
+        else OUT_S.data[mode] = {buf, rows:toRows(wb.SheetNames[0]), name:f.name};
       }catch(err){ alert(f.name + ": " + err.message); return; }
       if(OUT_S.mode !== mode && !OUT_S.data[OUT_S.mode]){ OUT_S.mode = mode; $("outMenu").value = mode; OUT_S.page = 'prod'; }
       outActivate(); outSyncUi(); if(OUT_S.mode === mode) renderOutbound();
@@ -4138,13 +4200,32 @@ function migrateAgent(meta){
   delete sl.outFileAgent;
 }
 document.addEventListener("cc-remove",e=>{if(mode!=="admin")return;cur[e.detail]=[];dirty.add(e.detail);schedulePublish();});
+/* Cache data spreadsheet di browser, supaya buka berikutnya langsung tampil */
+let gsEarly=null;
+function gsDb(mode,fn){
+  return new Promise(res=>{
+    try{
+      const o=indexedDB.open("ccCache",1);
+      o.onupgradeneeded=()=>o.result.createObjectStore("data",{keyPath:"id"});
+      o.onerror=()=>res(null);
+      o.onsuccess=()=>{
+        const db=o.result,tx=db.transaction("data",mode),rq=fn(tx.objectStore("data"));
+        tx.oncomplete=()=>{db.close();res(rq.result);};
+        tx.onabort=tx.onerror=()=>{db.close();res(null);};
+      };
+    }catch(e){res(null);}
+  });
+}
 async function restore(){
-  let meta;
-  try{const r=await fetch(GH.dir+"/meta.json",{cache:"no-cache"});if(!r.ok)return;meta=await r.json();}catch(e){return;}
+  let meta={};
+  try{const r=await fetch(GH.dir+"/meta.json",{cache:"no-cache"});if(r.ok)meta=await r.json();}catch(e){}
   migrateAgent(meta);
   const slots=meta.slots||{},s=meta.settings||{};
   if(gsId(s.sheetLink))gsLink=s.sheetLink;
-  if(!Object.keys(slots).length)return;
+  const cache={};
+  for(const c of (await gsDb("readonly",st=>st.getAll()))||[])if(c.link===gsLink&&!/nosync/.test(location.search)){cache[c.id]=c;gsSeen[c.id]=c.hash;}
+  if(!/nosync/.test(location.search)){gsEarly=gsCheck();gsEarly.catch(()=>{});} // ambil spreadsheet barengan
+  if(!Object.keys(slots).length&&!Object.keys(cache).length)return;
   if(s.klsBulan!=null)$("klsBulan").value=s.klsBulan;
   if(s.csoYear)$("csoYear").value=s.csoYear;
   {
@@ -4154,17 +4235,28 @@ async function restore(){
   }
   toast("Memuat data…",false,0);
   let fail=0;
+  // semua file diunduh barengan, bukan satu per satu
+  const files={};
   for(const id of Object.keys(SLOTS)){
     const es=slots[id]||[];if(!es.length)continue;
+    files[id]=Promise.all(es.map(async e=>{
+      const r=await fetch(e.path+"?v="+(e.v||""));
+      if(!r.ok)throw new Error(e.path+" "+r.status);
+      return{name:e.name,buf:new Uint8Array(await r.arrayBuffer()),path:e.path,v:e.v};
+    }));
+    files[id].catch(()=>{});
+  }
+  // yang sudah ada di cache tampil duluan
+  for(const id in cache){
+    try{gsFeed(id,cache[id].buf);}catch(x){delete gsSeen[id];delete cache[id];console.error(id,x);}
+    await tick();
+  }
+  for(const id in files){
     try{
-      const dt=new DataTransfer(),list=[];
-      for(const e of es){
-        const r=await fetch(e.path+"?v="+(e.v||""));
-        if(!r.ok)throw new Error(e.path+" "+r.status);
-        const buf=new Uint8Array(await r.arrayBuffer());
-        dt.items.add(new File([buf],e.name));list.push({name:e.name,buf,path:e.path,v:e.v});
-      }
+      const list=await files[id];
       cur[id]=list;
+      if(cache[id])continue;
+      const dt=new DataTransfer();list.forEach(f=>dt.items.add(new File([f.buf],f.name)));
       const inp=$(id);inp.files=dt.files;restoring=true;inp.dispatchEvent(new Event("change",{bubbles:true}));restoring=false;
     }catch(x){fail++;restoring=false;console.error(id,x);}
     await tick();
@@ -4178,14 +4270,24 @@ let gsLink="https://docs.google.com/spreadsheets/d/1tcji17YfWBX4rJ6MpDBZCQLeKG4q
 const gsId=link=>(String(link).match(/\/spreadsheets\/d\/([\w-]+)/)||[])[1];
 const GS_KEY="ccSheetLink";
 try{const v=localStorage.getItem(GS_KEY);if(gsId(v))gsLink=v;}catch(e){}
-const GS_EVERY=30000; // cek perubahan tiap 30 detik
+const GS_EVERY=15000; // cek perubahan tiap 15 detik
 const GS_BULAN=["jan","feb","mar","apr","mei","jun","jul","agu","sep","okt","nov","des"];
 function gsRoute(tab){
-  const m=tab.match(/\(\s*(inbound|outbound|digital|klasifikasi|cso)\b[^)]*\)?/i);if(!m)return null;
-  const g=m[1].toLowerCase();
-  let name=tab.replace(m[0]," ").replace(/\s+/g," ").trim()||"Data";
+  /* Tab amount / revenue dikenali walau tanpa label "(outbound)" */
+  if(/amount|revenue/i.test(tab)&&!/\(\s*(inb|dig|kla|cso)/i.test(tab))return{id:"outFileRev",name:tab.replace(/\([^)]*\)?/g," ").replace(/\s+/g," ").trim()};
+  /* Tab "10 Top ..." selalu masuk Inbound Top 10, walau label "(inbound)" terpotong atau hilang */
+  if(/10\s*top/i.test(tab)){
+    let nm=tab.replace(/\(\s*inb[^)]*\)?/i," ").replace(/\([^)]*$/," ").replace(/\s+/g," ").trim();
+    if(/kom\w*\s*tr/i.test(nm))nm="10 Top Komplain Transaksi";
+    else if(/all\s*kom/i.test(nm))nm="10 Top All Komplain";
+    return{id:"topFile",name:nm};
+  }
+  /* Excel memotong nama tab maks. 31 huruf, jadi label "(inbound)" bisa terpotong atau hilang */
+  const m=tab.match(/\(\s*(inb|out|dig|kla|cso)[a-z]*[^)]*\)?/i)||(/10\s*top/i.test(tab)?[(tab.match(/\([^)]*$/)||[""])[0],"inb"]:null);if(!m)return null;
+  const g={inb:"inbound",out:"outbound",dig:"digital",kla:"klasifikasi",cso:"cso"}[m[1].toLowerCase()];
+  let name=tab.replace(m[0]||/$^/," ").replace(/\s+/g," ").trim()||"Data";
   if(g==="inbound"&&/^avt$/i.test(name))name="AHT";
-  const n=name.toLowerCase();
+  const n=name.toLowerCase().replace(/\bmay\b/,"mei").replace(/\bag(t|ts)\b/,"agu").replace(/\baug/,"agu").replace(/\boct/,"okt").replace(/\bdec/,"des");
   if(g==="digital")return{id:"digRekap",name};
   if(g==="klasifikasi")return{id:"klsFile",name};
   if(g==="cso")return{id:/top|\breg\b|cs\s*online/.test(n)?"csoFile":"apvFile",name};
@@ -4319,14 +4421,15 @@ async function gsSync(){
   if(gsBusy||document.hidden)return;
   gsBusy=true;
   try{
-    const d=await gsCheck();
+    const early=gsEarly;gsEarly=null;
+    const d=await(early||gsCheck());
     const jam=new Date().toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"});
     if(d.same){gsStatus("Sinkron "+jam+gsLast.lewat);return;}
     const lewat=d.skipped.length?" · belum dikenali: "+d.skipped.join(", "):"";
     if(!d.total){gsStatus("Spreadsheet kebaca, tapi belum ada data berlabel"+lewat,true);return;}
     let changed=0,fail=[];
     for(const {id,hash,buf} of d.changed){
-      try{gsFeed(id,buf);gsSeen[id]=hash;changed++;}catch(e){console.error(id,e);fail.push(SLOTS[id]||id);}
+      try{gsFeed(id,buf);gsSeen[id]=hash;changed++;gsDb("readwrite",st=>st.put({id,buf,hash,link:gsLink}));}catch(e){console.error(id,e);fail.push(SLOTS[id]||id);}
       await tick();
     }
     if(fail.length)gsStatus("Gagal membaca: "+fail.join(", "),true);
