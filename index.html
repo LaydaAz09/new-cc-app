@@ -2794,7 +2794,7 @@ function outRevCard(){
   const tr = (c, v) => `<tr><td>${c}</td>${v.map((n,i) => `<td class="${cls(i)}">${n === null ? '-' : n.toLocaleString('id-ID')}</td>`).join('')}</tr>`;
   const th = a => a.map((t, i) => `<th class="${cls(i + 2)}">${esc(t)}</th>`).join('');
   return `<div class="card"><div class="sec rev-title">Detail Campaign, Amount &amp; Revenue</div><div class="rev-wrap"><table class="rev-tbl">
-    <thead><tr><th rowspan="2">Campaign</th><th rowspan="2">CH Agreed</th><th rowspan="2">Sedang Proses</th><th colspan="5" class="grp g-p cut">Proses Pembiayaan (Refinancing)</th><th colspan="${OUT_REV.am.length + 1}" class="grp g-a cut">Amount (Rp)</th><th colspan="${OUT_REV.rm.length}" class="grp g-r cut">Revenue (Rp)</th></tr>
+    <thead><tr><th rowspan="2">Campaign</th><th rowspan="2">CH Agreed</th><th rowspan="2">Sedang Proses</th><th colspan="5" class="grp g-p cut">Proses Pembiayaan (Refinancing)</th><th colspan="${OUT_REV.am.length + 1}" class="grp g-a cut">Sales Volume (Amount) (Rp)</th><th colspan="${OUT_REV.rm.length}" class="grp g-r cut">Revenue (Rp)</th></tr>
     <tr>${th(['Slik Passed','Slik Not Passed','Pengumpulan Berkas','Proses Analisa','SP3','Approve', ...OUT_REV.am, ...OUT_REV.rm])}</tr></thead>
     <tbody>${OUT_REV.map((x,i) => tr(esc(x.c), all[i])).join('')}</tbody><tfoot>${tr('TOTAL', total)}</tfoot></table></div></div>`;
 }
