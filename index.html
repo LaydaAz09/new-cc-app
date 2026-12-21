@@ -2773,16 +2773,18 @@ function parseOutRev(rows){
   return out;
 }
 const outRevSum = k => OUT_REV.reduce((n,x) => n + x[k], 0);
-/* Kartu Total Revenue di atas mengikuti filter Bulan; tabel rincian di bawah tetap */
+/* Kartu Sales Volume (Amount) di atas mengikuti filter Bulan; tabel rincian di bawah tetap */
 function outRevKpi(){
-  const none = sub => ['Total Revenue', '-', sub, false];
+  const title = 'Sales Volume (Amount)';
+  const big = n => `<span style="font-size:1.3rem;white-space:nowrap">${outRp(n)}</span>`;
+  const none = sub => [title, '-', sub, false];
   if(!OUT_REV) return none('data amount & revenue belum terbaca');
   const m = OUT_S.mode === 'agent' ? (OUT_A.view === 'all' ? 0 : +OUT_A.view) : (OUT_C.m[OUT_C.view] ? OUT_C.view : 0);
-  if(!m) return ['Total Revenue', outRp(outRevSum('r')), 'amount ' + outRp(outRevSum('a')), false];
+  if(!m) return [title, big(outRevSum('a')), 'revenue ' + outRp(outRevSum('r')), false];
   const pick = (names, key) => { const i = names.findIndex(n => outTabMonth(n) === m); return i < 0 ? null : OUT_REV.reduce((t, x) => t + (x[key][i] || 0), 0); };
-  const r = pick(OUT_REV.rm, 'rm'), a = pick(OUT_REV.am, 'am');
-  if(r === null) return none('belum ada kolom ' + MONTHS_ID[m-1]);
-  return ['Revenue ' + MONTHS_ID[m-1], outRp(r), a === null ? '' : 'amount ' + outRp(a), false];
+  const a = pick(OUT_REV.am, 'am'), r = pick(OUT_REV.rm, 'rm');
+  if(a === null) return none('belum ada kolom ' + MONTHS_ID[m-1]);
+  return [title + ' ' + MONTHS_ID[m-1], big(a), r === null ? '' : 'revenue ' + outRp(r), false];
 }
 function outRevCard(){
   if(!OUT_REV || !OUT_REV.length) return '';
