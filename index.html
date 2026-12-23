@@ -874,8 +874,8 @@ body.is-viewer #gsBox{display:none}
         <div class="ctrl-box">
           <div class="ctrl-row" id="digFilterRow">
             <div class="field"><label for="digMonth">Bulan</label><select id="digMonth" disabled><option value="all">Semua Bulan</option></select></div>
-            <div class="field"><label>Dari tanggal</label><select id="digDFrom" disabled></select></div>
-            <div class="field"><label>Sampai tanggal</label><select id="digDTo" disabled></select></div>
+            <div class="field"><label>Dari</label><select id="digDFrom" disabled></select></div>
+            <div class="field"><label>Sampai</label><select id="digDTo" disabled></select></div>
             <div class="filter-dropdown">
               <label style="font-size:.76rem;font-weight:700;color:var(--muted);display:block;margin-bottom:.3rem">Filter Channel</label>
               <button type="button" class="filter-btn" id="digChBtn" disabled><span id="digChText">Semua Channel</span> ▾</button>
@@ -885,6 +885,17 @@ body.is-viewer #gsBox{display:none}
                   <button type="button" onclick="digSelectAllCh(false)">Reset</button>
                 </div>
                 <div id="digChOptions"></div>
+              </div>
+            </div>
+            <div class="filter-dropdown">
+              <label style="font-size:.76rem;font-weight:700;color:var(--muted);display:block;margin-bottom:.3rem">Filter Kategori</label>
+              <button type="button" class="filter-btn" id="digCatBtn" disabled><span id="digCatText">Semua Kategori</span> ▾</button>
+              <div class="filter-menu" id="digCatMenu">
+                <div class="filter-actions">
+                  <button type="button" onclick="digSelectAllCat(true)">Pilih Semua</button>
+                  <button type="button" onclick="digSelectAllCat(false)">Reset</button>
+                </div>
+                <div id="digCatOptions"></div>
               </div>
             </div>
           </div>
@@ -1619,7 +1630,7 @@ const DIG_CH_ICON = {
 };
 const DIG_CH_ALIAS = {"facebook":"Facebook","fb":"Facebook","email":"Email","email pengaduan":"Email","instagram":"Instagram","ig":"Instagram","play store":"Play Store","playstore":"Play Store","google play":"Play Store","app store":"App Store","appstore":"App Store","google review":"Google Review","googlereview":"Google Review"};
 
-const DIG_STATE = {rekap:null, rekapAll:null, perfFile:false, perf:null, page:"dash", from:1, to:31, channels:new Set(), allChannels:[], tab:"Kategori", sel:"auto"};
+const DIG_STATE = {rekap:null, rekapAll:null, perfFile:false, perf:null, page:"dash", from:1, to:31, channels:new Set(), allChannels:[], cats:new Set(DIG_CATS), allCats:[], tab:"Kategori", sel:"auto"};
 let digCharts = [];
 const digKillCharts = () => { digCharts.forEach(c => c.destroy()); digCharts = []; };
 const digSum = (a, f) => a.reduce((s,x) => s + f(x), 0);
@@ -1809,7 +1820,7 @@ function digTopicRecs(sel){
   const A = DIG_STATE.rekapAll, R = DIG_STATE.rekap; if(!A) return [];
   const ms = sel === "all" ? Object.keys(A).map(Number) : (A[sel] ? [sel] : []);
   const dayF = R && sel === R.month;
-  return ms.flatMap(m => A[m].df).filter(r => DIG_STATE.channels.has(r.channel) && (!dayF || (r.day >= DIG_STATE.from && r.day <= DIG_STATE.to)));
+  return ms.flatMap(m => A[m].df).filter(r => DIG_STATE.channels.has(r.channel) && DIG_STATE.cats.has(r.cat) && (!dayF || (r.day >= DIG_STATE.from && r.day <= DIG_STATE.to)));
 }
 function renderDigital(){
   digKillCharts();
@@ -1819,8 +1830,8 @@ function renderDigital(){
   const month = R ? R.month : null, year = R ? R.year : null, df = R ? R.df : [], mName = month ? MONTHS_ID[month-1] : "";
   $("digMonth").value = String(sel);
   $("digDFrom").parentNode.style.display = $("digDTo").parentNode.style.display = hasDaily ? "" : "none";
-  const perfRecs = (P||[]).filter(r => DIG_STATE.channels.has(r.channel) && (sel === "all" || r.month === sel));
-  const d = hasDaily ? df.filter(r => r.day >= DIG_STATE.from && r.day <= DIG_STATE.to && DIG_STATE.channels.has(r.channel)) : perfRecs;
+  const perfRecs = (P||[]).filter(r => DIG_STATE.channels.has(r.channel) && DIG_STATE.cats.has(r.cat) && (sel === "all" || r.month === sel));
+  const d = hasDaily ? df.filter(r => r.day >= DIG_STATE.from && r.day <= DIG_STATE.to && DIG_STATE.channels.has(r.channel) && DIG_STATE.cats.has(r.cat)) : perfRecs;
   const yrT = year ? " " + year : "";
   let period;
   if(hasDaily) period = DIG_STATE.from !== DIG_STATE.to ? `Periode ${DIG_STATE.from} – ${DIG_STATE.to} ${mName} ${year}` : `Periode ${DIG_STATE.from} ${mName} ${year}`;
@@ -1932,7 +1943,7 @@ function renderDigital(){
     digCharts.push(new Chart($("cDigCat"), donutCfg(catsShow, catsShow.map(cat), catsShow.map(c => DIG_CAT_COLOR[c]))));
   } else if(DIG_STATE.page === "trend"){
     if(!DIG_STATE.perf){ $("digContent").innerHTML = navHtml + '<div class="msg-warn">Tren bulanan tersedia jika file rekapan memiliki sheet bulanan (Januari, Februari, dst.).</div>'; return; }
-    const p = DIG_STATE.perf;
+    const p = DIG_STATE.perf.filter(r => DIG_STATE.cats.has(r.cat));
     const tot = Array.from({length:12}, (_,i) => digSum(p.filter(r => r.month === i+1), r => r.count));
     const tmSel = typeof sel === "number" ? sel : (month || Math.max(1, ...tot.map((v,i) => v > 0 ? i+1 : 0)));
     const cur = tot[tmSel-1], prev = tmSel > 1 ? tot[tmSel-2] : 0, peak = tot.indexOf(Math.max(...tot));
@@ -1974,9 +1985,9 @@ function renderDigital(){
   } else if(DIG_STATE.page === "check"){
     if(!DIG_STATE.perf){ $("digContent").innerHTML = navHtml + '<div class="msg-warn">Unggah file <b>DIGITAL_PERFORMANCE_UPDATE_...xlsx</b> untuk memeriksa konsistensi data.</div>'; return; }
     if(!R){ $("digContent").innerHTML = navHtml + '<div class="msg-warn">Unggah file <b>REKAPAN DIGITAL</b> untuk memeriksa konsistensi data.</div>'; return; }
-    const pm = DIG_STATE.perf.filter(r => r.month === month);
+    const pm = DIG_STATE.perf.filter(r => r.month === month && r.cat !== DIG_UNCAT), dfK = df.filter(r => r.cat !== DIG_UNCAT);
     const cmp = (keyA, keyB) => {
-      const a = digGroupSum(df, keyA), b = digGroupSum(pm, keyB), keys = [...new Set([...a.keys(), ...b.keys()])];
+      const a = digGroupSum(dfK, keyA), b = digGroupSum(pm, keyB), keys = [...new Set([...a.keys(), ...b.keys()])];
       return keys.map(k => [k, a.get(k)||0, b.get(k)||0]);
     };
     const mk = (rows, label, withTotal) => {
@@ -2019,7 +2030,7 @@ function digPickMonth(){
   if(A && typeof v === "number" && A[v] && DIG_STATE.rekap !== A[v]){ DIG_STATE.rekap = A[v]; digFillDays(A[v]); }
 }
 function digSetup(){
-  ["digMonth","digDFrom","digDTo","digChBtn"].forEach(id => $(id).disabled = false);
+  ["digMonth","digDFrom","digDTo","digChBtn","digCatBtn"].forEach(id => $(id).disabled = false);
   const R = DIG_STATE.rekap, P = DIG_STATE.perf, cm = new Map();
   (R ? R.df : []).forEach(r => cm.set(r.channel, (cm.get(r.channel)||0) + r.count));
   (P || []).forEach(r => cm.set(r.channel, (cm.get(r.channel)||0) + r.count));
@@ -2029,7 +2040,26 @@ function digSetup(){
   digFillMonths();
   $("digFilterRow").style.display = "flex";
   updateDigChDropdown();
+  DIG_STATE.allCats = [...DIG_CATS];
+  DIG_STATE.cats = new Set(DIG_CATS);
+  updateDigCatDropdown();
 }
+function updateDigCatDropdown(){
+  $("digCatOptions").innerHTML = DIG_STATE.allCats.map(c => `
+    <label class="filter-option"><span class="opt-left"><input type="checkbox" value="${esc(c)}" ${DIG_STATE.cats.has(c)?"checked":""} onchange="digToggleCat(this)"><span>${esc(c)}</span></span></label>
+  `).join("");
+  const picked = DIG_STATE.allCats.filter(c => DIG_STATE.cats.has(c)), n = picked.length;
+  $("digCatText").textContent = n === DIG_STATE.allCats.length ? "Semua Kategori" : n === 1 ? picked[0] : (n === 0 ? "0 dipilih" : `${n} Kategori dipilih`);
+}
+function digToggleCat(el){
+  el.checked ? DIG_STATE.cats.add(el.value) : DIG_STATE.cats.delete(el.value);
+  updateDigCatDropdown(); renderDigital();
+}
+function digSelectAllCat(all){
+  DIG_STATE.cats = all ? new Set(DIG_STATE.allCats) : new Set();
+  updateDigCatDropdown(); renderDigital();
+}
+$("digCatBtn").onclick = e => { e.stopPropagation(); $("digChMenu").classList.remove("show"); $("digCatMenu").classList.toggle("show"); };
 function updateDigChDropdown(){
   $("digChOptions").innerHTML = DIG_STATE.allChannels.map(c => `
     <label class="filter-option"><span class="opt-left"><input type="checkbox" value="${esc(c)}" ${DIG_STATE.channels.has(c)?"checked":""} onchange="digToggleCh(this)"><span>${esc(c)}</span></span></label>
@@ -2045,7 +2075,7 @@ function digSelectAllCh(all){
   DIG_STATE.channels = all ? new Set(DIG_STATE.allChannels) : new Set();
   updateDigChDropdown(); renderDigital();
 }
-$("digChBtn").onclick = e => { e.stopPropagation(); $("digChMenu").classList.toggle("show"); };
+$("digChBtn").onclick = e => { e.stopPropagation(); $("digCatMenu").classList.remove("show"); $("digChMenu").classList.toggle("show"); };
 $("digDFrom").onchange = e => { DIG_STATE.from = +e.target.value; if(DIG_STATE.to < DIG_STATE.from){ DIG_STATE.to = DIG_STATE.from; $("digDTo").value = DIG_STATE.to; } renderDigital(); };
 $("digDTo").onchange = e => { DIG_STATE.to = +e.target.value; if(DIG_STATE.from > DIG_STATE.to){ DIG_STATE.from = DIG_STATE.to; $("digDFrom").value = DIG_STATE.from; } renderDigital(); };
 const digHandle = async e => {
@@ -5221,6 +5251,18 @@ body #digContent .kv[style*="21px"]{font-size:23px!important}
 body .kpi .svamt{display:block;white-space:nowrap;font-size:22px;line-height:1.35;letter-spacing:-.01em}
 body .kpi .svrev{display:block;white-space:nowrap}
 body .kpi .svrev b{color:#0b5a34;font-weight:800}
+</style>
+<style>
+/* menu filter harus tampil di atas kartu ringkasan */
+body #view-digital #digFilterCard{position:relative!important;z-index:60!important;overflow:visible!important}
+body #digFilterCard .filter-menu{z-index:70;left:auto;right:0}
+</style>
+<style>
+/* filter Digital Channel: kolom tanggal dikecilkan, dan turun baris bila tidak muat (tidak menimpa tab) */
+body #view-digital #digFilterCard.card.card .ctrl-box :is(#digDFrom,#digDTo){width:4.4rem!important;min-width:4.4rem!important;flex:0 0 4.4rem!important}
+body #view-digital #digFilterCard.card.card .ctrl-box .ctrl-row{flex-wrap:wrap!important;justify-content:flex-end!important;min-width:0}
+body #view-digital #digFilterCard.card.card .ctrl-box{min-width:0;width:100%}
+body #view-digital #digFilterCard.card.card #digMonth{min-width:7rem!important}
 </style>
 </body>
 </html>
