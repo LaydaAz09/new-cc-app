@@ -2786,7 +2786,7 @@ function outRevKpi(){
   const title = 'Sales Volume (Amount)';
   const none = sub => [title, '-', sub, false];
   if(!OUT_REV) return none('data amount & revenue belum terbaca');
-  const rev = v => '<span class="svrev">Revenue <b>' + outRp(v) + '</b></span>';
+  const rev = v => '<span class="kl svrev">Revenue <b>' + outRp(v) + '</b></span>';
   const amt = v => '<span class="svamt">' + outRp(v) + '</span>';
   const m = OUT_S.mode === 'agent' ? (OUT_A.view === 'all' ? 0 : +OUT_A.view) : (OUT_C.m[OUT_C.view] ? OUT_C.view : 0);
   if(!m) return [title, amt(outRevSum('a')), rev(outRevSum('r')), false];
@@ -5219,7 +5219,7 @@ body #digContent .kv[style*="21px"]{font-size:23px!important}
 </style>
 <style>
 body .kpi .svamt{display:block;white-space:nowrap;font-size:22px;line-height:1.35;letter-spacing:-.01em}
-body .kpi .svrev{display:block;white-space:nowrap;font-size:15px;line-height:1.4}
+body .kpi .svrev{display:block;white-space:nowrap}
 body .kpi .svrev b{color:#0b5a34;font-weight:800}
 </style>
 </body>
