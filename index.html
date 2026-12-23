@@ -637,8 +637,8 @@ body.is-viewer #gsBox{display:none}
     <button class="nav-pill" data-page="inbound" onclick="switchPage('inbound')">📞 Inbound Voice</button>
     <button class="nav-pill" data-page="digital" onclick="switchPage('digital')">💬 Digital Channel</button>
     <button class="nav-pill" data-page="outbound" onclick="switchPage('outbound')">📈 Outbound / Telesales</button>
-    <button class="nav-pill" data-page="klasifikasi" onclick="switchPage('klasifikasi')">📊 Klasifikasi Case</button>
     <button class="nav-pill" data-page="cso" onclick="switchPage('cso')">🧾 CSO</button>
+    <button class="nav-pill" data-page="klasifikasi" onclick="switchPage('klasifikasi')">📊 Klasifikasi Case</button>
   </nav>
 </header>
 
@@ -720,21 +720,6 @@ body.is-viewer #gsBox{display:none}
         </div>
       </div>
 
-      <!-- Card 4: Klasifikasi Case -->
-      <div class="mod-card">
-        <div>
-          <div class="mod-top">
-            <div class="mod-icon" id="icModKls"></div>
-            <span class="mod-tag">Auto-Categorization</span>
-          </div>
-          <h2 class="mod-title">Klasifikasi Case &amp; Permasalahan</h2>
-          <p class="mod-desc">Klasifikasi otomatis sub-kategori berdasarkan deskripsi tiket (Informasi, Request, Miscellaneous, Complaint), filter multi-channel, dan unduh rekap rumus Excel.</p>
-        </div>
-        <div class="mod-foot">
-          <button class="btn-open" onclick="switchPage('klasifikasi')">Buka Dashboard →</button>
-        </div>
-      </div>
-
       <!-- Card 5: CSO -->
       <div class="mod-card">
         <div>
@@ -747,6 +732,21 @@ body.is-viewer #gsBox{display:none}
         </div>
         <div class="mod-foot">
           <button class="btn-open" onclick="switchPage('cso')">Buka Dashboard →</button>
+        </div>
+      </div>
+
+      <!-- Card 4: Klasifikasi Case -->
+      <div class="mod-card">
+        <div>
+          <div class="mod-top">
+            <div class="mod-icon" id="icModKls"></div>
+            <span class="mod-tag">Auto-Categorization</span>
+          </div>
+          <h2 class="mod-title">Klasifikasi Case &amp; Permasalahan</h2>
+          <p class="mod-desc">Klasifikasi otomatis sub-kategori berdasarkan deskripsi tiket (Informasi, Request, Miscellaneous, Complaint), filter multi-channel, dan unduh rekap rumus Excel.</p>
+        </div>
+        <div class="mod-foot">
+          <button class="btn-open" onclick="switchPage('klasifikasi')">Buka Dashboard →</button>
         </div>
       </div>
     </div>
@@ -804,9 +804,10 @@ body.is-viewer #gsBox{display:none}
         </label>
         <div class="ctrl-box">
           <div class="ctrl-row">
-            <div class="field"><label for="topSheet">Sheet Data</label><select id="topSheet" disabled><option>-</option></select></div>
-            <div class="field"><label for="topFrom">Dari bulan</label><select id="topFrom" disabled><option>-</option></select></div>
-            <div class="field"><label for="topTo">Sampai bulan</label><select id="topTo" disabled><option>-</option></select></div>
+            <div class="field"><label for="topSheet">Kategori</label><select id="topSheet" disabled><option>-</option></select></div>
+            <div class="field"><label for="topMonth">Bulan</label><select id="topMonth" disabled></select></div>
+            <div class="field" hidden><label for="topFrom">Dari bulan</label><select id="topFrom" disabled><option>-</option></select></div>
+            <div class="field" hidden><label for="topTo">Sampai bulan</label><select id="topTo" disabled><option>-</option></select></div>
             <div class="field" style="flex:2;min-width:240px"><label for="bdSel">Kategori Breakdown</label><select id="bdSel" disabled><option>-</option></select></div>
           </div>
         </div>
@@ -976,8 +977,8 @@ body.is-viewer #gsBox{display:none}
         </label>
         <div class="ctrl-box">
           <div class="ctrl-row">
-            <div class="field"><label>Sheet</label><select id="klsSheet" disabled></select></div>
-            <div class="field"><label>Judul Rekap (Periode)</label><input type="text" id="klsBulan" value="Oktober"></div>
+            <div class="field" hidden><label>Sheet</label><select id="klsSheet" disabled></select></div>
+            <div class="field"><label for="klsBulan">Bulan</label><select id="klsBulan"><option>Januari</option><option>Februari</option><option>Maret</option><option>April</option><option>Mei</option><option>Juni</option><option>Juli</option><option>Agustus</option><option>September</option><option selected>Oktober</option><option>November</option><option>Desember</option></select></div>
             <div style="display:flex;align-items:flex-end">
               <button class="btn" id="klsDl" disabled>⬇️ Unduh Hasil Excel</button>
             </div>
@@ -1798,7 +1799,7 @@ function digSel(){
 function digFillMonths(){
   const yr = DIG_STATE.rekap ? " " + DIG_STATE.rekap.year : "";
   $("digMonth").innerHTML = (DIG_STATE.perf ? '<option value="all">Semua Bulan</option>' : '') +
-    digMonthList().map(m => `<option value="${m}">${MONTHS_ID[m-1]}${yr}</option>`).join("");
+    digMonthList().map(m => `<option value="${m}">${MONTHS_ID[m-1]}</option>`).join("");
 }
 function digTopicRecs(sel){
   const A = DIG_STATE.rekapAll, R = DIG_STATE.rekap; if(!A) return [];
@@ -2077,7 +2078,7 @@ function inbSub(k){
 const TOP_ST = {fname:"", wb:null, sheets:[], sheet:"", data:null, from:0, to:0, bd:0, tot:null, cats:null};
 const TOP_MAP = {jan:0,feb:1,mar:2,apr:3,mei:4,may:4,jun:5,jul:6,agu:7,agt:7,aug:7,sep:8,okt:9,oct:9,nov:10,des:11,dec:11};
 const TOP_COL = ["#0B5A34","#F2B83B","#2D9CF0","#D93025","#8E5BD6","#17A589","#E67E22","#5D6D7E","#C2185B","#8D6E63"];
-function topPick(v){ TOP_ST.from = TOP_ST.to = +v; $("topFrom").value = $("topTo").value = String(v); renderTop10(); }
+function topPick(v){ TOP_ST.from = TOP_ST.to = +v; $("topMonth").value = String(v); $("topFrom").value = $("topTo").value = String(v); renderTop10(); }
 const topTxt = s => String(s == null ? "" : s).replace(/[\s\u00a0]+/g, " ").trim();
 const topKey = s => topTxt(s).toLowerCase();
 const topMonthOf = s => { const k = topTxt(s).toLowerCase(); return /^[a-z]{3,9}$/.test(k) && k !== "deskripsi" ? TOP_MAP[k.slice(0,3)] : undefined; };
@@ -2233,13 +2234,15 @@ function topFillSel(){
   const D = TOP_ST.data;
   $("topSheet").innerHTML = '<option value="__ALL">All Kategori</option>' + TOP_ST.sheets.map(n => `<option value="${esc(n)}">${esc(topSheetLabel(n))}</option>`).join("");
   $("topSheet").value = TOP_ST.sheet; $("topSheet").disabled = false;
-  const opts = D.months.map(m => `<option value="${m}">${MONTHS_ID[m]}${topPartial(D,m) ? " (s/d " + D.upd + ")" : ""}</option>`).join("");
+  const opts = D.months.map(m => `<option value="${m}">${MONTHS_ID[m]}</option>`).join("");
   $("topFrom").innerHTML = opts; $("topTo").innerHTML = opts;
   $("topFrom").value = String(TOP_ST.from); $("topTo").value = String(TOP_ST.to);
   $("topFrom").disabled = $("topTo").disabled = false;
+  $("topMonth").innerHTML = '<option value="all">Semua Bulan</option>' + D.months.map(m => `<option value="${m}">${MONTHS_ID[m]}</option>`).join("");
+  $("topMonth").value = TOP_ST.from === TOP_ST.to ? String(TOP_ST.from) : "all"; $("topMonth").disabled = false;
   const G = D.bd ? D.bd.filter(g => g.items.length) : [];
-  $("bdSel").innerHTML = G.length ? G.map((g, i) => `<option value="${i}">${esc(g.name)}</option>`).join("") : "<option>-</option>";
-  $("bdSel").value = String(TOP_ST.bd); $("bdSel").disabled = !G.length;
+  $("bdSel").innerHTML = G.length ? G.map((g, i) => `<option value="${i}">${esc(g.name)}</option>`).join("") : `<option>${TOP_ST.sheet === "__ALL" ? "Pilih kategori terlebih dahulu" : "Tidak ada breakdown"}</option>`;
+  if(G.length) $("bdSel").value = String(TOP_ST.bd); $("bdSel").disabled = !G.length;
 }
 function topHero(){
   const D = TOP_ST.data;
@@ -2440,6 +2443,7 @@ $("topFile").onchange = async e => {
   }catch(err){ alert(f.name + ": " + err.message); }
   renderTop10();
 };
+$("topMonth").onchange = e => { const M = TOP_ST.data.months, all = e.target.value === "all"; TOP_ST.from = all ? M[0] : +e.target.value; TOP_ST.to = all ? M[M.length-1] : +e.target.value; $("topFrom").value = String(TOP_ST.from); $("topTo").value = String(TOP_ST.to); renderTop10(); };
 $("bdSel").onchange = e => { TOP_ST.bd = +e.target.value; renderBD(); };
 $("topSheet").onchange = e => { try{ topLoadSheet(e.target.value); }catch(err){ alert(err.message); } renderTop10(); };
 $("topFrom").onchange = e => { TOP_ST.from = +e.target.value; if(TOP_ST.to < TOP_ST.from){ TOP_ST.to = TOP_ST.from; $("topTo").value = String(TOP_ST.to); } renderTop10(); };
@@ -2773,18 +2777,16 @@ function parseOutRev(rows){
   return out;
 }
 const outRevSum = k => OUT_REV.reduce((n,x) => n + x[k], 0);
-/* Kartu Sales Volume (Amount) di atas mengikuti filter Bulan; tabel rincian di bawah tetap */
+/* Kartu Total Revenue di atas mengikuti filter Bulan; tabel rincian di bawah tetap */
 function outRevKpi(){
-  const title = 'Sales Volume (Amount)';
-  const big = n => `<span style="font-size:1.3rem;white-space:nowrap">${outRp(n)}</span>`;
-  const none = sub => [title, '-', sub, false];
+  const none = sub => ['Total Revenue', '-', sub, false];
   if(!OUT_REV) return none('data amount & revenue belum terbaca');
   const m = OUT_S.mode === 'agent' ? (OUT_A.view === 'all' ? 0 : +OUT_A.view) : (OUT_C.m[OUT_C.view] ? OUT_C.view : 0);
-  if(!m) return [title, big(outRevSum('a')), '<span style="font-weight:700">Revenue</span> <b style="color:var(--dark)">' + outRp(outRevSum('r')) + '</b>', false];
+  if(!m) return ['Total Revenue', outRp(outRevSum('r')), 'amount ' + outRp(outRevSum('a')), false];
   const pick = (names, key) => { const i = names.findIndex(n => outTabMonth(n) === m); return i < 0 ? null : OUT_REV.reduce((t, x) => t + (x[key][i] || 0), 0); };
-  const a = pick(OUT_REV.am, 'am'), r = pick(OUT_REV.rm, 'rm');
-  if(a === null) return none('belum ada kolom ' + MONTHS_ID[m-1]);
-  return [title + ' ' + MONTHS_ID[m-1], big(a), r === null ? '' : '<span style="font-weight:700">Revenue</span> <b style="color:var(--dark)">' + outRp(r) + '</b>', false];
+  const r = pick(OUT_REV.rm, 'rm'), a = pick(OUT_REV.am, 'am');
+  if(r === null) return none('belum ada kolom ' + MONTHS_ID[m-1]);
+  return ['Revenue ' + MONTHS_ID[m-1], outRp(r), a === null ? '' : 'amount ' + outRp(a), false];
 }
 function outRevCard(){
   if(!OUT_REV || !OUT_REV.length) return '';
@@ -3121,13 +3123,13 @@ function outDailyRender(){
   const grid = MONTHS_ID.map((n, i) => { const m = i+1, x = D.m[m];
     return x ? `<div class="dm on"><button class="dm-x" title="Hapus dataset" onclick="outDailyDel(${m})">✕</button><div class="dm-n">${n}</div><div class="dm-s">✓ ${x.days.length} hari data</div><div class="dm-f" title="${esc(x.name)}">${esc(x.name)}</div><label class="dm-b">Ganti<input type="file" accept=".xls,.xlsx" data-dm="${m}"></label></div>`
       : `<label class="dm"><div class="dm-n">${n}</div><div class="dm-plus">＋</div><div class="dm-f">Unggah dataset</div><input type="file" accept=".xls,.xlsx" data-dm="${m}"></label>`; }).join('');
-  const head = outTabsHtml() + `<div class="card"><div class="sec">Upload Dataset Daily Production per Bulan</div><div class="dm-grid">${grid}</div></div>`;
+  const bf = ups.length ? `<div class="od-month"><label for="odMonth">Bulan</label><select id="odMonth" onchange="OUT_D.view=this.value==='all'?'all':Number(this.value);outDailyRender()"><option value="all">Semua Bulan</option>${ups.map(m => `<option value="${m}" ${D.view===m?'selected':''}>${MONTHS_ID[m-1]}</option>`).join('')}</select></div>` : '';
+  const head = outTabsHtml() + bf + `<div class="card"><div class="sec">Upload Dataset Daily Production per Bulan</div><div class="dm-grid">${grid}</div></div>`;
   if(!ups.length){ o.innerHTML = head + `<div class="welcome"><b>Belum ada dataset Daily Production Report.</b>Unggah file Daily Productivity Report di bulan yang tersedia (misalnya Agustus dan Oktober). Dashboard hanya menampilkan bulan yang sudah diunggah.</div>`; return; }
   const one = D.view !== 'all', sel = one ? [D.view] : ups, T = outDAgg(sel.map(m => D.m[m].total));
   const items = one ? D.m[D.view].days.map(r => ({label:String(r.d), ...outRates({...r, codes:{}}, true)})) : ups.map(m => ({label:MONTHS_ID[m-1], ...outDAgg([D.m[m].total])}));
   const cm = {}; sel.forEach(m => Object.entries(D.m[m].camps).forEach(([n, r]) => { const c = cm[n] = cm[n] || {}; ODK.forEach(k => c[k] = (c[k]||0) + r[k]); }));
   const camps = Object.entries(cm).map(([n, r]) => ({n, ...outRates({...r, codes:{}}, true)})).filter(r => r.ut || r.at || r.ct).sort((a,b) => b.ut - a.ut);
-  const pills = `<div class="dm-pills"><button class="${one?'':'on'}" onclick="OUT_D.view='all';outDailyRender()">Semua bulan terunggah</button>${ups.map(m => `<button class="${D.view===m?'on':''}" onclick="OUT_D.view=${m};outDailyRender()">${MONTHS_ID[m-1]}</button>`).join('')}</div>`;
   const M = [['ut','Data Utilized','#4EA176','🗂️'],['at','Call Attempt','#0B5A34','📞'],['cn','Connected (Y)','#2E8B5C','🔗'],['ct','Contacted (Y)','#1F7A4D','💬'],['it','Follow Up','#E0A21B','🔄'],['br','Deal','#C62828','🏆']];
   if(!M.some(x => x[0] === D.metric)) D.metric = 'ct';
   const mv = M.find(x => x[0] === D.metric), sub = {ut:outFI(T.nw)+' data baru', at:'rasio '+outFR(T.ar)+' / data', cn:outFP(T.cr,2)+' dari utilized', ct:outFP(T.tr,2)+' dari utilized', it:'kode 501 + 502', br:outFP(T.br_,2)+' dari contacted'};
@@ -3143,7 +3145,7 @@ function outDailyRender(){
   rowsT.push({k:'total', c:['<b>TOTAL</b>', ...ODK.map(k => outFD(T[k])), outFP(T.cr,2), outFP(T.tr,2), outFP(T.br_,2)]});
   const rowsC = camps.map(r => ({k:'', c:[`<b>${esc(r.n)}</b>`, outFD(r.ut), outFD(r.at), outFD(r.cn), outFD(r.ct), outFD(r.it), outFD(r.br), outFP(r.tr,2), outFP(r.br_,2)]}));
   const box = (t, id, h, extra) => `<div class="card"><div class="sec">${t}</div>${extra || ''}<div style="height:${h}px"><canvas id="${id}"></canvas></div></div>`;
-  o.innerHTML = head + pills + kpis + `
+  o.innerHTML = head + kpis + `
     <div class="dk-two"><div class="card"><div class="sec">Alur Konversi (Funnel)</div><div class="fn-w">${funnel}</div></div>
       <div class="card"><div class="sec">Sorotan · ${mv[1]}</div><div class="ins-w">${insH}</div></div></div>
     ${box(`Tren ${mv[1]} ${ttl}`, 'odcT', 320, `<div class="dm-hint">Klik kartu angka di atas untuk mengganti metrik yang ditampilkan. Batang emas = nilai tertinggi, garis putus-putus = rata-rata.</div>`)}
@@ -3451,7 +3453,15 @@ function klsRenderTab(){
     $("klsView").innerHTML = `<div class="card"><div class="sec">${klsTab==='lain'?'Data Masuk Kategori Lainnya (Perlu Cek Manual)':'Data Klasifikasi Lengkap'} (${inbInt(src.length)} baris)</div><div class="tw"><table><thead><tr><th class="l">Channel</th><th class="l">Category</th><th class="l">Kategori Permasalahan</th><th class="l">Deskripsi</th><th class="l">Sub Kategori</th></tr></thead><tbody>${lim.map(r => `<tr><td class="l">${esc(r.Channel)}</td><td class="l"><b>${esc(r.Category)}</b></td><td class="l" style="white-space:normal">${esc(r.kp)}</td><td class="l" style="white-space:normal;max-width:420px">${esc(r.desk)}</td><td class="l"><b>${esc(r.sub)}</b></td></tr>`).join("")}</tbody></table></div>${src.length>500?`<div class="sec-note" style="margin-top:.6rem">Menampilkan 500 dari ${inbInt(src.length)} baris (file Excel unduhan memuat seluruh data).</div>`:""}</div>`;
   }
 }
+function klsSheetOf(bulan){ return klsWbIn.SheetNames.find(n => digMonthOf(n) === digMonthOf(bulan)); }
+/* pilihan bulan hanya aktif untuk bulan yang ada sheet-nya */
+function klsSiapkanBulan(){
+  const ada = klsWbIn.SheetNames.map(digMonthOf).filter(Boolean);
+  [...$("klsBulan").options].forEach(o => o.disabled = !!ada.length && !ada.includes(digMonthOf(o.value)));
+  if(ada.length) $("klsSheet").value = klsSheetOf($("klsBulan").value) || klsSheetOf(MONTHS_ID[Math.max(...ada)-1]);
+}
 function klsBacaSheet(){
+  const bln = digMonthOf($("klsSheet").value); if(bln) $("klsBulan").value = MONTHS_ID[bln-1];
   $("klsMsg").innerHTML = "";
   const aoa = XLSX.utils.sheet_to_json(klsWbIn.Sheets[$("klsSheet").value], {header:1, defval:"", raw:false});
   const norm = x => String(x??"").replace(/^\uFEFF/,"").replace(/\u00a0/g," ").replace(/\s+/g," ").trim().toLowerCase();
@@ -3489,11 +3499,15 @@ $("klsFile").onchange = async e => {
     $("klsSheet").innerHTML = klsWbIn.SheetNames.map(n => `<option>${esc(n)}</option>`).join("");
     $("klsSheet").disabled = klsWbIn.SheetNames.length < 2;
     $("klsFname").textContent = "✔ " + f.name;
+    klsSiapkanBulan();
     klsBacaSheet();
   }catch(err){ $("klsMsg").innerHTML = '<div class="msg-err">File tidak bisa dibaca: ' + esc(err.message) + '</div>'; }
 };
 $("klsSheet").onchange = klsBacaSheet;
-$("klsBulan").oninput = () => { if(klsHasil.length) klsTerapkanFilter(); };
+$("klsBulan").onchange = () => {
+  const n = klsWbIn && klsSheetOf($("klsBulan").value);
+  if(n){ $("klsSheet").value = n; klsBacaSheet(); } else if(klsHasil.length) klsTerapkanFilter();
+};
 
 $("klsDl").onclick = async () => {
   const fill = c => ({type:"pattern", pattern:"solid", fgColor:{argb:"FF"+c}});
@@ -4232,7 +4246,7 @@ async function restore(){
   for(const c of (await gsDb("readonly",st=>st.getAll()))||[])if(c.link===gsLink&&!/nosync/.test(location.search)){cache[c.id]=c;gsSeen[c.id]=c.hash;}
   if(!/nosync/.test(location.search)){gsEarly=gsCheck();gsEarly.catch(()=>{});} // ambil spreadsheet barengan
   if(!Object.keys(slots).length&&!Object.keys(cache).length)return;
-  if(s.klsBulan!=null)$("klsBulan").value=s.klsBulan;
+  if(s.klsBulan!=null&&digMonthOf(s.klsBulan)){$("klsBulan").value=MONTHS_ID[digMonthOf(s.klsBulan)-1];$("klsBulan").onchange();}
   if(s.csoYear)$("csoYear").value=s.csoYear;
   {
     const has={agent:Object.keys(slots).some(k=>/^outFileAgent\d+$/.test(k)),campaign:!!(slots.outFileCamp||[]).length};
@@ -5116,6 +5130,71 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   :is(body.is-viewer,body.gs-on) #view-cso #csoFilterCard .ctrl-box .ctrl-row .field :is(input,select){flex:1 1 0!important;width:100%!important;min-width:0!important;height:40px!important;font-size:.92rem!important}
   :is(body.is-viewer,body.gs-on) #view-cso #csoFilterCard .ctrl-box .ctrl-row .field label{font-size:.9rem!important}
   :is(body.is-viewer,body.gs-on) #view-cso #csoFilterCard .ctrl-box .btn{height:40px!important;font-size:.92rem!important;padding:0 1.2rem!important;white-space:nowrap}
+}
+</style>
+<style>
+/* Pelihat: filter Digital bergaya sama dengan Top 10, sebaris dengan tab */
+:is(body.is-viewer,body.gs-on) :is(#topUpCard,#digFilterCard).card.card .ctrl-box :is(select,.filter-btn){height:40px!important;font-size:.88rem!important;padding:0 .5rem 0 .8rem!important;border-radius:12px!important}
+:is(body.is-viewer,body.gs-on) :is(#topUpCard,#digFilterCard).card.card .ctrl-box :is(.field label,.filter-dropdown>label){font-size:.82rem!important;font-weight:600!important;color:var(--muted)!important}
+@media(min-width:1200px){
+  :is(body.is-viewer,body.gs-on) #inbBar{column-gap:.6rem}
+  :is(body.is-viewer,body.gs-on) #inbBar>#topUpCard{flex:1 1 0;min-width:0}
+  :is(body.is-viewer,body.gs-on) #topUpCard .ctrl-box{justify-content:flex-end!important}
+  :is(body.is-viewer,body.gs-on) #topUpCard .ctrl-row{flex-wrap:nowrap!important;gap:.5rem!important}
+  :is(body.is-viewer,body.gs-on) #topUpCard .field{gap:.35rem!important}
+  :is(body.is-viewer,body.gs-on) #topUpCard .field select{min-width:0!important;width:8rem!important}
+  :is(body.is-viewer,body.gs-on) #topUpCard #topSheet{width:8.6rem!important}
+  :is(body.is-viewer,body.gs-on) #topUpCard #topTo{width:8rem!important}
+  :is(body.is-viewer,body.gs-on) #topUpCard .ctrl-box,:is(body.is-viewer,body.gs-on) #topUpCard .ctrl-row{width:100%}
+  :is(body.is-viewer,body.gs-on) #topUpCard .field:has(#bdSel){flex:1 1 0!important}
+  :is(body.is-viewer,body.gs-on) #topUpCard #bdSel{flex:1 1 0;width:100%!important;min-width:0!important;text-overflow:ellipsis}
+  :is(body.is-viewer,body.gs-on) #inbBar>#topUpCard{margin-left:2rem!important}
+  :is(body.is-viewer,body.gs-on) #view-digital.active{column-gap:.6rem}
+  :is(body.is-viewer,body.gs-on) #view-digital.active #digContent>.subtabs{gap:.2rem}
+  :is(body.is-viewer,body.gs-on) #view-digital.active #digContent>.subtabs .subtab{padding:.45rem .55rem;white-space:nowrap}
+  :is(body.is-viewer,body.gs-on) #view-digital.active>#digFilterCard{flex:1 1 0!important;margin-left:0!important;min-width:0}
+  :is(body.is-viewer,body.gs-on) #digFilterCard .ctrl-box{justify-content:flex-end!important;flex-wrap:nowrap!important}
+  :is(body.is-viewer,body.gs-on) #digFilterCard .ctrl-row{flex-wrap:nowrap!important;gap:.45rem!important}
+  :is(body.is-viewer,body.gs-on) #digFilterCard .ctrl-box :is(.field,.filter-dropdown){gap:.3rem!important}
+  :is(body.is-viewer,body.gs-on) #digFilterCard #digMonth{min-width:8rem!important}
+  :is(body.is-viewer,body.gs-on) #topUpCard #topMonth{width:9rem!important}
+}
+body #view-inbound #topUpCard.card .ctrl-box .field:has(#bdSel){flex:1 1 0!important}
+body #view-inbound #topUpCard.card .ctrl-box .field[hidden]{display:none!important}
+body #topUpCard .field[hidden]{display:none!important}
+/* Summary Performance: baris bawah selebar baris atas, dua dropdown mengisi sisa ruang */
+@media(min-width:1024px){
+  #outBody .card:has(>.pf-ctrl){width:100%}
+  #outBody .pf-ctrl{width:100%!important;margin-left:0;padding-left:15px;flex-wrap:nowrap;box-sizing:border-box}
+  #outBody .pf-ctrl .field{flex:1 1 0!important;min-width:0}
+  #outBody .pf-ctrl .field select{flex:1 1 0!important;width:100%!important;min-width:0!important}
+}
+/* Daily Production: filter Bulan di kanan baris tab */
+.od-month{display:flex;justify-content:flex-end;align-items:center;gap:.45rem;margin:0 0 .9rem}
+.od-month label{font-size:.8rem;font-weight:600;color:var(--muted)}
+.od-month select{height:34px;box-sizing:border-box;min-width:9rem;padding:0 .3rem 0 .6rem;font-family:inherit;font-size:.8rem;font-weight:600;color:var(--ink);background:transparent;border:1.5px solid #BFD6C8;border-radius:10px}
+:is(body.is-viewer,body.gs-on) #view-outbound.active #outBody>.od-month{order:2;flex:0 0 auto;margin:0 0 0 auto}
+body #view-klasifikasi #klsFilterCard .field[hidden]{display:none!important}
+/* Klasifikasi: Bulan, Channel, Category sebaris tab; tombol Unduh di bawahnya, rata kanan */
+@media(min-width:1200px){
+  :is(body.is-viewer,body.gs-on) #view-klasifikasi.active{column-gap:.8rem}
+  :is(body.is-viewer,body.gs-on) #view-klasifikasi.active #klsHasil>.subtabs{align-self:flex-start;gap:.2rem}
+  :is(body.is-viewer,body.gs-on) #view-klasifikasi.active #klsHasil>.subtabs .subtab{padding:.45rem .7rem;font-size:.8rem;white-space:nowrap}
+  :is(body.is-viewer,body.gs-on) #view-klasifikasi.active>#klsFilterCard{flex:1 1 0!important;min-width:0;align-self:flex-start;margin:0!important}
+  :is(body.is-viewer,body.gs-on) #klsFilterCard .ctrl-box{justify-content:flex-end!important;align-items:center!important;gap:.5rem .6rem!important}
+  :is(body.is-viewer,body.gs-on) #klsFilterCard .filter-dropdown{flex:0 0 auto!important;min-width:0!important}
+  :is(body.is-viewer,body.gs-on) #klsFilterCard .filter-btn{width:9.6rem;display:flex;justify-content:space-between;align-items:center}
+  :is(body.is-viewer,body.gs-on) #klsFilterCard #klsBulan{width:7.5rem!important}
+  :is(body.is-viewer,body.gs-on) #klsFilterCard .ctrl-row>div[style*="align-items:flex-end"]{order:9;flex:0 0 100%;justify-content:flex-end;margin:0!important}
+}
+</style>
+<style>
+/* Klasifikasi: tinggi dan ukuran huruf filter sama dengan tab di kiri */
+@media(min-width:1200px){
+  body #view-klasifikasi.view-section #klsHasil>.subtabs{height:42px;box-sizing:border-box;align-items:stretch}
+  body #view-klasifikasi.view-section #klsHasil>.subtabs .subtab{font-size:.84rem!important;font-weight:700}
+  body #view-klasifikasi.view-section #klsFilterCard.card .ctrl-box :is(select,.filter-btn,.btn){height:42px!important;font-size:.84rem!important;font-weight:700!important}
+  body #view-klasifikasi.view-section #klsFilterCard.card .ctrl-box :is(.field label,.filter-dropdown>label){font-size:.84rem!important;font-weight:700!important}
 }
 </style>
 </body>
