@@ -3490,17 +3490,19 @@ function klsRenderTab(){
     $("klsView").innerHTML = `<div class="card"><div class="sec">${klsTab==='lain'?'Data Masuk Kategori Lainnya (Perlu Cek Manual)':'Data Klasifikasi Lengkap'} (${inbInt(src.length)} baris)</div><div class="tw"><table><thead><tr><th class="l">Channel</th><th class="l">Category</th><th class="l">Kategori Permasalahan</th><th class="l">Deskripsi</th><th class="l">Sub Kategori</th></tr></thead><tbody>${lim.map(r => `<tr><td class="l">${esc(r.Channel)}</td><td class="l"><b>${esc(r.Category)}</b></td><td class="l" style="white-space:normal">${esc(r.kp)}</td><td class="l" style="white-space:normal;max-width:420px">${esc(r.desk)}</td><td class="l"><b>${esc(r.sub)}</b></td></tr>`).join("")}</tbody></table></div>${src.length>500?`<div class="sec-note" style="margin-top:.6rem">Menampilkan 500 dari ${inbInt(src.length)} baris (file Excel unduhan memuat seluruh data).</div>`:""}</div>`;
   }
 }
-function klsSheetOf(bulan){ return klsWbIn.SheetNames.find(n => digMonthOf(n) === digMonthOf(bulan)); }
-/* pilihan bulan hanya aktif untuk bulan yang ada sheet-nya */
-function klsSiapkanBulan(){
-  const ada = klsWbIn.SheetNames.map(digMonthOf).filter(Boolean);
-  [...$("klsBulan").options].forEach(o => o.disabled = !!ada.length && !ada.includes(digMonthOf(o.value)));
-  if(ada.length) $("klsSheet").value = klsSheetOf($("klsBulan").value) || klsSheetOf(MONTHS_ID[Math.max(...ada)-1]);
+/* bulan tiap baris diambil dari kolom "Waktu Mulai Pengaduan"; cadangan: nama tab */
+function klsMonthOf(n){ for(const w of String(n??"").split(/[^A-Za-z]+/)){ const m = digMonthOf(w); if(m) return m; } return null; }
+function klsBulanTgl(v){
+  if(typeof v === "number") return v > 20000 ? new Date(Math.round((v - 25569) * 864e5)).getUTCMonth() + 1 : null;
+  const t = String(v??"").trim();
+  let m = /^\d{4}[-\/.](\d{1,2})[-\/.]\d{1,2}/.exec(t);
+  if(m) return +m[1] <= 12 ? +m[1] : null;
+  m = /^(\d{1,2})[-\/.](\d{1,2})[-\/.]\d{2,4}/.exec(t);   // hari/bulan/tahun
+  if(m){ const bl = +m[2] <= 12 ? +m[2] : +m[1]; return bl >= 1 && bl <= 12 ? bl : null; }
+  return klsMonthOf(t);
 }
-function klsBacaSheet(){
-  const bln = digMonthOf($("klsSheet").value); if(bln) $("klsBulan").value = MONTHS_ID[bln-1];
-  $("klsMsg").innerHTML = "";
-  const aoa = XLSX.utils.sheet_to_json(klsWbIn.Sheets[$("klsSheet").value], {header:1, defval:"", raw:false});
+let klsAll = [];
+function klsBacaSemua(){
   const norm = x => String(x??"").replace(/^\uFEFF/,"").replace(/\u00a0/g," ").replace(/\s+/g," ").trim().toLowerCase();
   const findIdx = head => {
     const kp = head.findIndex(x => x.includes("permasalahan") || x.includes("problem"));
@@ -3509,42 +3511,52 @@ function klsBacaSheet(){
     const ds = head.findIndex(x => x.includes("deskripsi") || x.includes("description"));
     return [ch, ct, kp, ds];
   };
-  let hRow = 0, head = (aoa[0]||[]).map(norm), idx = findIdx(head);
-  for(let i = 1; i < Math.min(aoa.length, 15) && idx.some(v => v < 0); i++){ head = (aoa[i]||[]).map(norm); idx = findIdx(head); hRow = i; }
-  if(idx.some(i => i < 0)){
-    $("klsMsg").innerHTML = '<div class="msg-err">Kolom wajib tidak lengkap. Pastikan terdapat kolom: Channel, Category, Kategori Permasalahan, dan Deskripsi.</div>';
+  const out = [];
+  for(const name of klsWbIn.SheetNames){
+    const ws = klsWbIn.Sheets[name];
+    const opt = raw => XLSX.utils.sheet_to_json(ws, {header:1, defval:"", raw, blankrows:true});
+    const aoa = opt(false), asli = opt(true);
+    let hRow = 0, head = (aoa[0]||[]).map(norm), idx = findIdx(head);
+    for(let i = 1; i < Math.min(aoa.length, 15) && idx.some(v => v < 0); i++){ head = (aoa[i]||[]).map(norm); idx = findIdx(head); hRow = i; }
+    if(idx.some(i => i < 0)) continue;
+    const [iCh, iCat, iKp, iDesk] = idx, iTgl = head.findIndex(x => x.includes("waktu mulai")), blnTab = klsMonthOf(name);
+    for(let n = hRow + 1; n < aoa.length; n++){
+      const r = aoa[n], c = r[iCat]??"", k = r[iKp]??"", d = r[iDesk]??"";
+      if(![r[iCh],c,k,d].some(x => String(x??"").trim() !== "")) continue;
+      const kp = klsKpBaku(k) || klsBersih(k);
+      const bln = (iTgl >= 0 ? klsBulanTgl((asli[n]||[])[iTgl]) : null) || blnTab;
+      out.push({bln, Channel:klsBersih(r[iCh]??"") || "(Kosong)", Category:klsCatNorm(c), kp, desk:String(d).replace(/\u00a0/g," ").trim(), sub:klsKlasifikasi(kp, d)});
+    }
+  }
+  klsAll = out;
+  $("klsMsg").innerHTML = "";
+  if(!out.length){
+    $("klsMsg").innerHTML = '<div class="msg-err">Data tidak ditemukan. Pastikan terdapat kolom: Channel, Category, Kategori Permasalahan, dan Deskripsi.</div>';
     $("klsHasil").hidden = true; $("klsWelcome").hidden = true; $("klsDl").disabled = true;
     return;
   }
-  const [iCh, iCat, iKp, iDesk] = idx, out = [];
-  for(const r of aoa.slice(hRow + 1)){
-    const channel = klsBersih(r[iCh]??"") || "(Kosong)";
-    const c = r[iCat]??"", k = r[iKp]??"", d = r[iDesk]??"";
-    if(![r[iCh],c,k,d].some(x => String(x??"").trim() !== "")) continue;
-    const kp = klsKpBaku(k) || klsBersih(k);
-    out.push({Channel:channel, Category:klsCatNorm(c), kp, desk:String(d).replace(/\u00a0/g," ").trim(), sub:klsKlasifikasi(kp, d)});
-  }
-  klsSemuaHasil = out;
   $("klsWelcome").hidden = true;
+  const ada = out.map(r => r.bln).filter(Boolean);
+  if(ada.length && !ada.includes(digMonthOf($("klsBulan").value))) $("klsBulan").value = MONTHS_ID[ada[ada.length-1]-1];
+  klsPilihBulan();
+}
+function klsPilihBulan(){
+  const bl = digMonthOf($("klsBulan").value), bertanggal = klsAll.some(r => r.bln);
+  klsSemuaHasil = bertanggal ? klsAll.filter(r => r.bln === bl) : klsAll;
   klsIsiFilter(); klsTerapkanFilter();
+  $("klsDl").disabled = !klsSemuaHasil.length;
+  $("klsMsg").innerHTML = klsSemuaHasil.length ? "" : '<div class="msg-err">Belum ada data dengan Waktu Mulai Pengaduan di bulan ' + esc($("klsBulan").value) + '.</div>';
 }
 $("klsFile").onchange = async e => {
   const f = e.target.files[0]; if(!f) return;
   try{
     klsNamaFile = f.name.replace(/\.[^.]+$/,"");
-    klsWbIn = XLSX.read(await f.arrayBuffer(), {type:"array"});
-    $("klsSheet").innerHTML = klsWbIn.SheetNames.map(n => `<option>${esc(n)}</option>`).join("");
-    $("klsSheet").disabled = klsWbIn.SheetNames.length < 2;
+    klsWbIn = XLSX.read(await f.arrayBuffer(), {type:"array", cellNF:true});
     $("klsFname").textContent = "✔ " + f.name;
-    klsSiapkanBulan();
-    klsBacaSheet();
+    klsBacaSemua();
   }catch(err){ $("klsMsg").innerHTML = '<div class="msg-err">File tidak bisa dibaca: ' + esc(err.message) + '</div>'; }
 };
-$("klsSheet").onchange = klsBacaSheet;
-$("klsBulan").onchange = () => {
-  const n = klsWbIn && klsSheetOf($("klsBulan").value);
-  if(n){ $("klsSheet").value = n; klsBacaSheet(); } else if(klsHasil.length) klsTerapkanFilter();
-};
+$("klsBulan").onchange = () => { if(klsAll.length) klsPilihBulan(); };
 
 $("klsDl").onclick = async () => {
   const fill = c => ({type:"pattern", pattern:"solid", fgColor:{argb:"FF"+c}});
