@@ -874,8 +874,8 @@ body.is-viewer #gsBox{display:none}
         <div class="ctrl-box">
           <div class="ctrl-row" id="digFilterRow">
             <div class="field"><label for="digMonth">Bulan</label><select id="digMonth" disabled><option value="all">Semua Bulan</option></select></div>
-            <div class="field"><label>Dari</label><select id="digDFrom" disabled></select></div>
-            <div class="field"><label>Sampai</label><select id="digDTo" disabled></select></div>
+            <div class="field"><label for="digD1">Dari tanggal</label><input type="date" id="digD1" disabled></div>
+            <div class="field"><label for="digD2">Sampai tanggal</label><input type="date" id="digD2" disabled></div>
             <div class="filter-dropdown">
               <label style="font-size:.76rem;font-weight:700;color:var(--muted);display:block;margin-bottom:.3rem">Filter Channel</label>
               <button type="button" class="filter-btn" id="digChBtn" disabled><span id="digChText">Semua Channel</span> ▾</button>
@@ -1806,7 +1806,7 @@ function digMonthList(){
 function digSel(){
   const R = DIG_STATE.rekap, P = DIG_STATE.perf;
   let v = DIG_STATE.sel;
-  if(v === "all" && !P) v = "auto";
+  if(v === "all" && !P && !DIG_STATE.rekapAll) v = "auto";
   if(typeof v === "number" && !digMonthList().includes(v)) v = "auto";
   if(v === "auto") v = R ? R.month : (P ? "all" : null);
   return v;
@@ -1820,7 +1820,8 @@ function digTopicRecs(sel){
   const A = DIG_STATE.rekapAll, R = DIG_STATE.rekap; if(!A) return [];
   const ms = sel === "all" ? Object.keys(A).map(Number) : (A[sel] ? [sel] : []);
   const dayF = R && sel === R.month;
-  return ms.flatMap(m => A[m].df).filter(r => DIG_STATE.channels.has(r.channel) && DIG_STATE.cats.has(r.cat) && (!dayF || (r.day >= DIG_STATE.from && r.day <= DIG_STATE.to)));
+  const [a,b] = (sel === "all" && DIG_STATE.range) || [0,9999];
+  return ms.flatMap(m => A[m].df.filter(r => m*100+r.day >= a && m*100+r.day <= b)).filter(r => DIG_STATE.channels.has(r.channel) && DIG_STATE.cats.has(r.cat) && (!dayF || (r.day >= DIG_STATE.from && r.day <= DIG_STATE.to)));
 }
 function renderDigital(){
   digKillCharts();
@@ -1829,14 +1830,16 @@ function renderDigital(){
   const sel = digSel(), hasDaily = !!R && sel === R.month;
   const month = R ? R.month : null, year = R ? R.year : null, df = R ? R.df : [], mName = month ? MONTHS_ID[month-1] : "";
   $("digMonth").value = String(sel);
-  /* !important supaya CSS tidak memunculkan lagi Dari/Sampai saat "Semua Bulan" */
-  for(const id of ["digDFrom","digDTo"]) $(id).parentNode.style.setProperty("display", hasDaily ? "" : "none", hasDaily ? "" : "important");
-  const perfRecs = (P||[]).filter(r => DIG_STATE.channels.has(r.channel) && DIG_STATE.cats.has(r.cat) && (sel === "all" || r.month === sel));
+  digSyncDates();
+  const perfRecs = (sel === "all" ? digRangeRecs() : (P||[]).filter(r => r.month === sel)).filter(r => DIG_STATE.channels.has(r.channel) && DIG_STATE.cats.has(r.cat));
   const d = hasDaily ? df.filter(r => r.day >= DIG_STATE.from && r.day <= DIG_STATE.to && DIG_STATE.channels.has(r.channel) && DIG_STATE.cats.has(r.cat)) : perfRecs;
   const yrT = year ? " " + year : "";
   let period;
   if(hasDaily) period = DIG_STATE.from !== DIG_STATE.to ? `Periode ${DIG_STATE.from} – ${DIG_STATE.to} ${mName} ${year}` : `Periode ${DIG_STATE.from} ${mName} ${year}`;
-  else if(sel === "all"){
+  else if(sel === "all" && DIG_STATE.range){
+    const [a,b] = DIG_STATE.range, t = v => `${v%100} ${MONTHS_ID[Math.floor(v/100)-1]}`;
+    period = `Periode ${t(a)} – ${t(b)}${yrT}`;
+  } else if(sel === "all"){
     const ms = [...new Set((P||[]).filter(r => r.count > 0).map(r => r.month))].sort((x,y) => x-y);
     period = ms.length ? `Periode ${MONTHS_ID[ms[0]-1]}${ms.length > 1 ? " – " + MONTHS_ID[ms[ms.length-1]-1] : ""}${yrT}` : "Periode -";
   } else period = `Periode ${MONTHS_ID[sel-1]}${yrT}`;
@@ -2022,16 +2025,14 @@ function renderDigital(){
 }
 function digFillDays(R){
   const {month, year, df} = R, md = new Date(year, month, 0).getDate(), last = df.length ? Math.min(Math.max(...df.map(r => r.day)), md) : md;
-  const opts = Array.from({length:md}, (_,i) => `<option value="${i+1}">${i+1}</option>`).join("");
-  $("digDFrom").innerHTML = opts; $("digDTo").innerHTML = opts;
-  DIG_STATE.from = 1; DIG_STATE.to = last; $("digDFrom").value = 1; $("digDTo").value = last;
+  DIG_STATE.from = 1; DIG_STATE.to = last;
 }
 function digPickMonth(){
   const A = DIG_STATE.rekapAll, v = DIG_STATE.sel;
   if(A && typeof v === "number" && A[v] && DIG_STATE.rekap !== A[v]){ DIG_STATE.rekap = A[v]; digFillDays(A[v]); }
 }
 function digSetup(){
-  ["digMonth","digDFrom","digDTo","digChBtn","digCatBtn"].forEach(id => $(id).disabled = false);
+  ["digMonth","digD1","digD2","digChBtn","digCatBtn"].forEach(id => $(id).disabled = false);
   const R = DIG_STATE.rekap, P = DIG_STATE.perf, cm = new Map();
   (R ? R.df : []).forEach(r => cm.set(r.channel, (cm.get(r.channel)||0) + r.count));
   (P || []).forEach(r => cm.set(r.channel, (cm.get(r.channel)||0) + r.count));
@@ -2077,8 +2078,48 @@ function digSelectAllCh(all){
   updateDigChDropdown(); renderDigital();
 }
 $("digChBtn").onclick = e => { e.stopPropagation(); $("digCatMenu").classList.remove("show"); $("digChMenu").classList.toggle("show"); };
-$("digDFrom").onchange = e => { DIG_STATE.from = +e.target.value; if(DIG_STATE.to < DIG_STATE.from){ DIG_STATE.to = DIG_STATE.from; $("digDTo").value = DIG_STATE.to; } renderDigital(); };
-$("digDTo").onchange = e => { DIG_STATE.to = +e.target.value; if(DIG_STATE.from > DIG_STATE.to){ DIG_STATE.from = DIG_STATE.to; $("digDFrom").value = DIG_STATE.from; } renderDigital(); };
+/* Dari/Sampai tanggal: boleh lintas bulan */
+const digIso = (y,m,d) => `${y}-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+function digYear(){ return (DIG_STATE.rekap && DIG_STATE.rekap.year) || new Date().getFullYear(); }
+function digMonthsAda(){ return [...new Set([...Object.keys(DIG_STATE.rekapAll||{}).map(Number), ...(DIG_STATE.perf||[]).filter(r => r.count > 0).map(r => r.month)])].sort((a,b) => a-b); }
+function digRangeRecs(){
+  const A = DIG_STATE.rekapAll||{}, P = DIG_STATE.perf||[], g = DIG_STATE.range, y = digYear();
+  if(!g) return DIG_STATE.perf || Object.keys(A).flatMap(m => A[m].df.map(r => ({...r, month:+m})));
+  return digMonthsAda().flatMap(m => {
+    const lo = m*100+1, hi = m*100+new Date(y, m, 0).getDate();
+    if(hi < g[0] || lo > g[1]) return [];
+    const bulanan = P.filter(r => r.month === m), utuh = g[0] <= lo && g[1] >= hi;
+    if(A[m] && (!utuh || !bulanan.length)) return A[m].df.filter(r => m*100+r.day >= g[0] && m*100+r.day <= g[1]).map(r => ({...r, month:m}));
+    return bulanan;   // tanpa data harian: ikut satu bulan penuh
+  });
+}
+function digSyncDates(){
+  const sel = digSel(), y = digYear(), ms = digMonthsAda(), end = m => new Date(y, m, 0).getDate();
+  if(!ms.length) return;
+  let a, b;
+  if(typeof sel === "number"){
+    const daily = DIG_STATE.rekap && sel === DIG_STATE.rekap.month;
+    a = digIso(y, sel, daily ? DIG_STATE.from : 1); b = digIso(y, sel, daily ? DIG_STATE.to : end(sel));
+  } else {
+    const z = ms[ms.length-1], A = DIG_STATE.rekapAll, hari = A && A[z] && A[z].df.length ? Math.max(...A[z].df.map(r => r.day)) : end(z);
+    const g = DIG_STATE.range || [ms[0]*100+1, z*100+Math.min(hari, end(z))];
+    a = digIso(y, Math.floor(g[0]/100), g[0]%100); b = digIso(y, Math.floor(g[1]/100), g[1]%100);
+  }
+  $("digD1").value = a; $("digD2").value = b;
+  for(const id of ["digD1","digD2"]){ $(id).min = digIso(y,1,1); $(id).max = digIso(y,12,31); }
+}
+function digPickDates(ubah){
+  let a = $("digD1").value, b = $("digD2").value;
+  if(!a || !b) return;
+  if(a > b){ if(ubah === "digD1") b = a; else a = b; }
+  const [m1,d1] = a.split("-").slice(1).map(Number), [m2,d2] = b.split("-").slice(1).map(Number);
+  if(m1 === m2 && DIG_STATE.rekapAll && DIG_STATE.rekapAll[m1]){
+    DIG_STATE.range = null; DIG_STATE.sel = m1; digPickMonth(); DIG_STATE.from = d1; DIG_STATE.to = d2;
+  } else { DIG_STATE.sel = "all"; DIG_STATE.range = [m1*100+d1, m2*100+d2]; }
+  renderDigital();
+}
+$("digD1").onchange = () => digPickDates("digD1");
+$("digD2").onchange = () => digPickDates("digD2");
 const digHandle = async e => {
   for(const f of e.target.files){
     try{
@@ -2086,14 +2127,14 @@ const digHandle = async e => {
       if(!(wb.SheetNames.some(n => n.toUpperCase().includes("MASTER")) || digIsMonthlyRekap(wb)))
         throw new Error("Format file tidak dikenali. Pastikan file rekapan memiliki sheet bulanan (Januari, Februari, dst.).");
       const R = parseDigRekap(wb, f.name);
-      DIG_STATE.rekap = R; DIG_STATE.rekapAll = R.all; DIG_STATE.sel = "auto";
+      DIG_STATE.rekap = R; DIG_STATE.rekapAll = R.all; DIG_STATE.sel = "auto"; DIG_STATE.range = null;
       DIG_STATE.perf = R.perf || null;   // tren bulanan dihitung dari sheet bulanan di file yang sama
       digSetup();
     }catch(err){ alert(f.name + ": " + err.message); }
   }
   renderDigital();
 };
-$("digMonth").onchange = e => { DIG_STATE.sel = e.target.value === "all" ? "all" : +e.target.value; digPickMonth(); renderDigital(); };
+$("digMonth").onchange = e => { DIG_STATE.sel = e.target.value === "all" ? "all" : +e.target.value; DIG_STATE.range = null; digPickMonth(); renderDigital(); };
 $("digRekap").onchange = digHandle;
 
 /* ============================================================================
@@ -5267,6 +5308,8 @@ body .kpi .svrev b{color:#0b5a34;font-weight:800}
 </style>
 <style>
 /* menu filter harus tampil di atas kartu ringkasan */
+/* tab Digital sejajar atas dengan baris filter, walau filter turun jadi 2 baris */
+:is(body.is-viewer,body.gs-on) #view-digital.active #digContent>.subtabs{align-self:flex-start!important;margin-top:0!important}
 body #view-digital #digFilterCard{position:relative!important;z-index:60!important;overflow:visible!important}
 body #digFilterCard .filter-menu{z-index:70;left:auto;right:0}
 </style>
