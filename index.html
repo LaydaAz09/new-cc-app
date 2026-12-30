@@ -1829,7 +1829,8 @@ function renderDigital(){
   const sel = digSel(), hasDaily = !!R && sel === R.month;
   const month = R ? R.month : null, year = R ? R.year : null, df = R ? R.df : [], mName = month ? MONTHS_ID[month-1] : "";
   $("digMonth").value = String(sel);
-  $("digDFrom").parentNode.style.display = $("digDTo").parentNode.style.display = hasDaily ? "" : "none";
+  /* !important supaya CSS tidak memunculkan lagi Dari/Sampai saat "Semua Bulan" */
+  for(const id of ["digDFrom","digDTo"]) $(id).parentNode.style.setProperty("display", hasDaily ? "" : "none", hasDaily ? "" : "important");
   const perfRecs = (P||[]).filter(r => DIG_STATE.channels.has(r.channel) && DIG_STATE.cats.has(r.cat) && (sel === "all" || r.month === sel));
   const d = hasDaily ? df.filter(r => r.day >= DIG_STATE.from && r.day <= DIG_STATE.to && DIG_STATE.channels.has(r.channel) && DIG_STATE.cats.has(r.cat)) : perfRecs;
   const yrT = year ? " " + year : "";
